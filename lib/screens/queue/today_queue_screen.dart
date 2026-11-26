@@ -1,0 +1,515 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../config/app_theme.dart';
+import '../../models/queue_entry.dart';
+import '../../providers/queue_provider.dart';
+import '../widgets/shared.dart';
+
+class TodayQueueScreen extends ConsumerStatefulWidget {
+  const TodayQueueScreen({super.key});
+
+  @override
+  ConsumerState<TodayQueueScreen> createState() => _TodayQueueScreenState();
+}
+
+class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> {
+  String _filter = 'active';
+  String _search = '';
+  final _searchCtrl = TextEditingController();
+  Timer? _pollTimer;
+  Timer? _retryTimer;
+
+  static const _filters = [
+    ('active',    'Active'),
+    ('all',       'All'),
+    ('waiting',   'Waiting'),
+    ('next',      'Next'),
+    ('called',    'Called'),
+    ('seated',    'Seated'),
+    ('cancelled', 'Cancelled'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      ref.read(queueProvider.notifier).silentRefresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    _retryTimer?.cancel();
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _scheduleRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) ref.read(queueProvider.notifier).refresh();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final queueAsync = ref.watch(queueProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Today's Queue"),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history_outlined),
+            tooltip: 'Queue History',
+            onPressed: () => context.push('/queue/history'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.person_add_outlined),
+            onPressed: () => context.push('/queue/add'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          _filterBar(),
+          _searchBar(),
+          Expanded(child: queueAsync.when(
+            loading: () => const BrandedLoadingPanel(
+              message: 'Loading queue...',
+              subtitle: 'Checking live guests',
+            ),
+            error:   (e, _) => _errorView(e),
+            data:    (entries) => _list(entries),
+          )),
+        ],
+      ),
+      bottomNavigationBar: BottomNav(currentIndex: 1),
+    );
+  }
+
+  Widget _errorView(Object e) {
+    _scheduleRetry();
+    final bool isNetwork = e.toString().contains('SocketException') ||
+        e.toString().contains('connection') ||
+        e.toString().contains('connect');
+    return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Icon(isNetwork ? Icons.wifi_off_rounded : Icons.error_outline_rounded,
+          size: 48, color: Colors.grey),
+      const SizedBox(height: 12),
+      Text(
+        isNetwork
+            ? 'No connection to server.\nRetrying automatically...'
+            : 'Something went wrong.\nRetrying automatically...',
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.grey),
+      ),
+      const SizedBox(height: 16),
+      TextButton(
+        onPressed: () {
+          _retryTimer?.cancel();
+          ref.read(queueProvider.notifier).refresh();
+        },
+        child: const Text('Retry Now'),
+      ),
+    ]));
+  }
+
+  Widget _filterBar() {
+    return Container(
+      height: 54,
+      color: Colors.white,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        children: _filters.map((f) {
+          final selected = _filter == f.$1;
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: FilterChip(
+              label: Text(f.$2),
+              selected: selected,
+              showCheckmark: false,
+              backgroundColor: Colors.white,
+              selectedColor: AppTheme.brown,
+              side: BorderSide(
+                color: selected ? AppTheme.brown : const Color(0xFFDED0C4),
+                width: selected ? 1.5 : 1.0,
+              ),
+              labelStyle: TextStyle(
+                color: selected ? Colors.white : AppTheme.brownDark.withValues(alpha: 0.55),
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                fontSize: 13,
+              ),
+              onSelected: (_) => setState(() => _filter = f.$1),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _searchBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: TextField(
+        controller: _searchCtrl,
+        onChanged: (v) => setState(() => _search = v),
+        style: const TextStyle(fontSize: 14),
+        decoration: InputDecoration(
+          hintText: 'Search by name or phone...',
+          hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+          prefixIcon: const Icon(Icons.search, size: 18, color: AppTheme.brown),
+          suffixIcon: _search.isNotEmpty
+              ? IconButton(
+                  icon: const Icon(Icons.clear, size: 16, color: Colors.grey),
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    setState(() => _search = '');
+                  },
+                )
+              : null,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          filled: true,
+          fillColor: AppTheme.creamShade,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _list(List<QueueEntry> entries) {
+    var filtered = switch (_filter) {
+      'all'    => entries,
+      'active' => entries.where((e) => e.isActive).toList(),
+      _        => entries.where((e) => e.status == _filter).toList(),
+    };
+
+    if (_search.isNotEmpty) {
+      final q = _search.toLowerCase();
+      filtered = filtered.where((e) =>
+        e.phone.contains(q) ||
+        (e.customerName?.toLowerCase().contains(q) ?? false),
+      ).toList();
+    }
+
+    if (filtered.isEmpty) {
+      return RefreshIndicator(
+        color: AppTheme.brown,
+        onRefresh: () => ref.read(queueProvider.notifier).refresh(),
+        child: ListView(children: const [
+          SizedBox(height: 120),
+          Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.inbox_outlined, size: 48, color: Colors.grey),
+            SizedBox(height: 12),
+            Text('No entries', style: TextStyle(color: Colors.grey)),
+          ])),
+        ]),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppTheme.brown,
+      onRefresh: () => ref.read(queueProvider.notifier).refresh(),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        itemCount: filtered.length,
+        itemBuilder: (_, i) => _QueueCard(entry: filtered[i]),
+      ),
+    );
+  }
+}
+
+// ── Queue Card ────────────────────────────────────────────────────────────────
+
+class _QueueCard extends ConsumerStatefulWidget {
+  final QueueEntry entry;
+  const _QueueCard({required this.entry});
+
+  @override
+  ConsumerState<_QueueCard> createState() => _QueueCardState();
+}
+
+class _QueueCardState extends ConsumerState<_QueueCard> {
+  bool _loading = false;
+
+  Future<void> _run(Future<QueueEntry> Function() action) async {
+    setState(() => _loading = true);
+    try {
+      await action();
+    } catch (e) {
+      if (!mounted) return;
+      AppSnackBar.error(context, 'Failed to refresh queue. Please try again.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _confirm({
+    required String title,
+    required String message,
+    required VoidCallback onConfirm,
+    required Color color,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: color,
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            ),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(title),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) onConfirm();
+  }
+
+  Color _accentColor(String status) => switch (status) {
+    'waiting' => const Color(0xFFD4870A),
+    'next'    => const Color(0xFFD4870A),
+    'called'  => AppTheme.success,
+    'seated'  => const Color(0xFF1565C0),
+    _         => const Color(0xFFCBBFB5),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final notifier = ref.read(queueProvider.notifier);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFEDE0D4)),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.brownDark.withValues(alpha: 0.06),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: IntrinsicHeight(
+          child: Row(children: [
+            // Left status stripe
+            Container(width: 4, color: _accentColor(entry.status)),
+            Expanded(
+              child: InkWell(
+                onTap: () => context.push('/queue/${entry.id}'),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 10, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Top row: number + name + status chip + chevron
+                      Row(children: [
+                        _QueueNumber(number: entry.queueNumber, isActive: entry.isActive),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(
+                              child: Text(
+                                entry.displayName,
+                                style: AppTheme.serif(15, weight: FontWeight.w700, color: AppTheme.brownDark),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            StatusChip(status: entry.status),
+                          ]),
+                          const SizedBox(height: 5),
+                          Row(children: [
+                            const Icon(Icons.people_outline, size: 14, color: Colors.grey),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${entry.partySize} ${entry.partySize == 1 ? "person" : "people"}',
+                              style: const TextStyle(color: Colors.grey, fontSize: 12),
+                            ),
+                            if (entry.isActive &&
+                                entry.estimatedWaitMinutes != null &&
+                                entry.estimatedWaitMinutes! > 0) ...[
+                              const SizedBox(width: 10),
+                              const Icon(Icons.schedule_outlined, size: 13, color: Colors.grey),
+                              const SizedBox(width: 3),
+                              Text(
+                                '~${entry.estimatedWaitMinutes} min',
+                                style: AppTheme.mono(11, weight: FontWeight.w600, color: AppTheme.brown),
+                              ),
+                            ],
+                          ]),
+                        ])),
+                        const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
+                      ]),
+                      // Inline action buttons
+                      if (_showActions(entry)) ...[
+                        const SizedBox(height: 12),
+                        Container(height: 1, color: const Color(0xFFF0E8E0)),
+                        const SizedBox(height: 10),
+                        _actions(entry, notifier),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  bool _showActions(QueueEntry entry) =>
+      entry.status == 'waiting' || entry.status == 'next' || entry.status == 'called';
+
+  Widget _actions(QueueEntry entry, QueueNotifier notifier) {
+    if (_loading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 4),
+        child: Center(child: BrandedLoader(size: 26)),
+      );
+    }
+
+    if (entry.status == 'waiting' || entry.status == 'next') {
+      final isFront = entry.position == 1;
+      void onCall() => _confirm(
+        title: 'Call Customer',
+        message: 'Call ${entry.displayName} (#${entry.queueNumber}) to the counter?',
+        color: AppTheme.brown,
+        onConfirm: () => _run(() => notifier.call(entry.id)),
+      );
+
+      return SizedBox(
+        width: double.infinity,
+        height: 40,
+        child: isFront
+            ? ElevatedButton.icon(
+                onPressed: onCall,
+                icon: const Icon(Icons.campaign_outlined, size: 16),
+                label: const Text('Call Customer'),
+              )
+            : OutlinedButton.icon(
+                onPressed: onCall,
+                icon: const Icon(Icons.campaign_outlined, size: 16, color: AppTheme.brown),
+                label: const Text('Call Customer', style: TextStyle(color: AppTheme.brown)),
+                style: OutlinedButton.styleFrom(side: const BorderSide(color: AppTheme.brown)),
+              ),
+      );
+    }
+
+    // status == 'called' — three actions in a row
+    return Row(children: [
+      Expanded(child: SizedBox(
+        height: 40,
+        child: ElevatedButton.icon(
+          onPressed: () => _confirm(
+            title: 'Mark as Seated',
+            message: 'Seat ${entry.displayName} (#${entry.queueNumber})?',
+            color: AppTheme.success,
+            onConfirm: () => _run(() => notifier.seat(entry.id)),
+          ),
+          icon: const Icon(Icons.chair_outlined, size: 15),
+          label: const Text('Seat'),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.success,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+        ),
+      )),
+      const SizedBox(width: 7),
+      Expanded(child: SizedBox(
+        height: 40,
+        child: OutlinedButton.icon(
+          onPressed: () => _confirm(
+            title: 'No Show',
+            message: 'Mark ${entry.displayName} as no-show?',
+            color: Colors.orange,
+            onConfirm: () => _run(() => notifier.noShow(entry.id)),
+          ),
+          icon: const Icon(Icons.person_off_outlined, size: 15, color: Colors.orange),
+          label: const Text('No-show', style: TextStyle(color: Colors.orange)),
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: Colors.orange),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+        ),
+      )),
+      const SizedBox(width: 7),
+      Expanded(child: SizedBox(
+        height: 40,
+        child: OutlinedButton.icon(
+          onPressed: () => _confirm(
+            title: 'Cancel',
+            message: "Cancel ${entry.displayName}'s entry?",
+            color: AppTheme.error,
+            onConfirm: () => _run(() => notifier.cancel(entry.id)),
+          ),
+          icon: const Icon(Icons.cancel_outlined, size: 15, color: AppTheme.error),
+          label: const Text('Cancel', style: TextStyle(color: AppTheme.error)),
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: AppTheme.error),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+          ),
+        ),
+      )),
+    ]);
+  }
+}
+
+// ── Queue Number Badge ────────────────────────────────────────────────────────
+
+class _QueueNumber extends StatelessWidget {
+  final int number;
+  final bool isActive;
+  const _QueueNumber({required this.number, required this.isActive});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        color: isActive ? AppTheme.brown : AppTheme.creamShade,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: isActive
+            ? [BoxShadow(
+                color: AppTheme.brown.withValues(alpha: 0.22),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              )]
+            : null,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        '#$number',
+        style: AppTheme.mono(
+          13,
+          weight: FontWeight.w800,
+          color: isActive ? Colors.white : AppTheme.brown,
+        ),
+      ),
+    );
+  }
+}

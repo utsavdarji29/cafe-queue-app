@@ -1,0 +1,245 @@
+import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
+import '../config/app_config.dart';
+import '../models/cafe_profile.dart';
+import '../models/cafe_settings.dart';
+import '../models/dashboard_stats.dart';
+import '../models/queue_entry.dart';
+import 'storage_service.dart';
+
+class ApiService {
+  late final Dio _dio;
+  final StorageService _storage;
+  final void Function()? _onUnauthorized;
+  final void Function(bool suspended)? _onSuspensionChanged;
+
+  ApiService(
+    this._storage, {
+    void Function()? onUnauthorized,
+    void Function(bool suspended)? onSuspensionChanged,
+  })  : _onUnauthorized = onUnauthorized,
+        _onSuspensionChanged = onSuspensionChanged {
+    _dio = Dio(BaseOptions(
+      baseUrl: AppConfig.baseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+    ));
+
+    _dio.interceptors.add(InterceptorsWrapper(
+      onRequest: (options, handler) async {
+        final token = await _storage.getToken();
+        if (token != null) {
+          options.headers['Authorization'] = 'Bearer $token';
+        }
+        return handler.next(options);
+      },
+      onResponse: (response, handler) {
+        // A successful protected call proves the account is active again.
+        if (!_isPublicPath(response.requestOptions.path)) {
+          _onSuspensionChanged?.call(false);
+        }
+        return handler.next(response);
+      },
+      onError: (error, handler) {
+        if (isSuspendedResponse(error.response?.statusCode, error.response?.data)) {
+          _onSuspensionChanged?.call(true);
+        }
+        if (error.response?.statusCode == 401) {
+          // Only treat 401 as "session expired" for protected API calls.
+          // A 401 on /login or /auth/* means wrong credentials — do NOT
+          // trigger logout, which would rebuild the screen and swallow the error toast.
+          final path = error.requestOptions.path;
+          if (!_isPublicPath(path)) {
+            _onUnauthorized?.call();
+          }
+        }
+        return handler.next(error);
+      },
+    ));
+  }
+
+  static bool _isPublicPath(String path) =>
+      path == '/login' || path == '/register' || path.startsWith('/auth/');
+
+  /// True when the server blocked the call because the account is suspended.
+  static bool isSuspendedResponse(int? statusCode, Object? data) =>
+      statusCode == 403 && data is Map && data['code'] == 'account_suspended';
+
+  // ── Auth ────────────────────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> register({
+    required String cafeName,
+    required String managerName,
+    required String email,
+    required String phone,
+    required String password,
+    required String passwordConfirm,
+  }) async {
+    final res = await _dio.post('/register', data: {
+      'cafe_name':        cafeName,
+      'manager_name':     managerName,
+      'email':            email,
+      'phone':            phone,
+      'password':         password,
+      'password_confirm': passwordConfirm,
+    });
+    return res.data as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> login({
+    required String phone,
+    required String password,
+  }) async {
+    final res = await _dio.post('/login', data: {
+      'phone':    phone,
+      'password': password,
+    });
+    return res.data as Map<String, dynamic>;
+  }
+
+  Future<void> forgotPassword({required String phone}) async {
+    await _dio.post('/auth/forgot-password', data: {'phone': phone});
+  }
+
+  Future<void> verifyOtp({required String phone, required String otp}) async {
+    await _dio.post('/auth/verify-otp', data: {'phone': phone, 'otp': otp});
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String passwordConfirm,
+  }) async {
+    await _dio.post('/auth/change-password', data: {
+      'current_password':     currentPassword,
+      'new_password':         newPassword,
+      'new_password_confirm': passwordConfirm,
+    });
+  }
+
+  Future<void> resetPassword({
+    required String phone,
+    required String otp,
+    required String password,
+    required String passwordConfirm,
+  }) async {
+    await _dio.post('/auth/reset-password', data: {
+      'phone':            phone,
+      'otp':              otp,
+      'password':         password,
+      'password_confirm': passwordConfirm,
+    });
+  }
+
+  // ── Profile & Logo ──────────────────────────────────────────────────────────
+
+  Future<CafeProfile> getProfile() async {
+    final res = await _dio.get('/profile');
+    return CafeProfile.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<CafeProfile> updateProfile({
+    String? name,
+    String? phone,
+    String? address,
+  }) async {
+    final res = await _dio.patch('/profile', data: {
+      if (name    != null) 'name':    name,
+      if (phone   != null) 'phone':   phone,
+      if (address != null) 'address': address,
+    });
+    return CafeProfile.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<String> uploadLogo(XFile image) async {
+    final form = FormData.fromMap({
+      'logo': await MultipartFile.fromFile(image.path, filename: image.name),
+    });
+    final res = await _dio.post(
+      '/profile/logo',
+      data: form,
+      options: Options(headers: {'Content-Type': 'multipart/form-data'}),
+    );
+    return (res.data as Map<String, dynamic>)['logo_url'] as String;
+  }
+
+  Future<void> deleteLogo() async {
+    await _dio.delete('/profile/logo');
+  }
+
+  // ── Dashboard ───────────────────────────────────────────────────────────────
+
+  Future<DashboardStats> getDashboard() async {
+    final res = await _dio.get('/dashboard');
+    final json = res.data as Map<String, dynamic>;
+    final payload = json['data'] is Map<String, dynamic>
+        ? json['data'] as Map<String, dynamic>
+        : json;
+    return DashboardStats.fromJson(payload);
+  }
+
+  // ── Queue ───────────────────────────────────────────────────────────────────
+
+  Future<List<QueueEntry>> getQueueHistory({required String date}) async {
+    final res = await _dio.get('/queue/history', queryParameters: {'date': date});
+    final data = (res.data as Map<String, dynamic>)['data'] as List<dynamic>;
+    return data.map((e) => QueueEntry.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<List<QueueEntry>> getTodayQueue() async {
+    final res = await _dio.get('/queue/today');
+    final data = (res.data as Map<String, dynamic>)['data'] as List<dynamic>;
+    return data.map((e) => QueueEntry.fromJson(e as Map<String, dynamic>)).toList();
+  }
+
+  Future<Map<String, dynamic>> addCustomer({
+    required String phone,
+    required int partySize,
+    String? customerName,
+    bool forceDuplicate = false,
+  }) async {
+    final res = await _dio.post('/queue', data: {
+      'phone':           phone,
+      'party_size':      partySize,
+      if (customerName != null) 'customer_name': customerName,
+      if (forceDuplicate) 'force_duplicate': true,
+    });
+    return res.data as Map<String, dynamic>;
+  }
+
+  Future<QueueEntry> getEntry(int id) async {
+    final res = await _dio.get('/queue/$id');
+    return QueueEntry.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<QueueEntry> callCustomer(int id)   => _patchAction(id, 'call');
+  Future<QueueEntry> seatCustomer(int id)   => _patchAction(id, 'seat');
+  Future<QueueEntry> skipCustomer(int id)   => _patchAction(id, 'skip');
+  Future<QueueEntry> cancelCustomer(int id) => _patchAction(id, 'cancel');
+  Future<QueueEntry> noShowCustomer(int id) => _patchAction(id, 'no-show');
+
+  Future<QueueEntry> _patchAction(int id, String action) async {
+    final res = await _dio.patch('/queue/$id/$action');
+    return QueueEntry.fromJson((res.data as Map<String, dynamic>)['entry'] as Map<String, dynamic>);
+  }
+
+  // ── QR Code ─────────────────────────────────────────────────────────────────
+
+  Future<Map<String, dynamic>> getQrCode() async {
+    final res = await _dio.get('/qr-code');
+    return res.data as Map<String, dynamic>;
+  }
+
+  // ── Settings ─────────────────────────────────────────────────────────────────
+
+  Future<CafeSettings> getSettings() async {
+    final res = await _dio.get('/settings');
+    return CafeSettings.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<CafeSettings> updateSettings(Map<String, dynamic> data) async {
+    final res = await _dio.patch('/settings', data: data);
+    return CafeSettings.fromJson(res.data as Map<String, dynamic>);
+  }
+}

@@ -1,0 +1,94 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'account_status_provider.dart';
+import 'providers.dart';
+
+enum AuthStatus { unknown, authenticated, unauthenticated }
+
+class AuthState {
+  final AuthStatus status;
+  final String? cafeName;
+  final int? cafeId;
+
+  const AuthState({
+    required this.status,
+    this.cafeName,
+    this.cafeId,
+  });
+
+  const AuthState.unknown()         : status = AuthStatus.unknown,       cafeName = null, cafeId = null;
+  const AuthState.unauthenticated() : status = AuthStatus.unauthenticated, cafeName = null, cafeId = null;
+}
+
+class AuthNotifier extends AsyncNotifier<AuthState> {
+  @override
+  Future<AuthState> build() => _checkAuth();
+
+  Future<AuthState> _checkAuth() async {
+    final storage = ref.read(storageServiceProvider);
+    final token    = await storage.getToken();
+    if (token == null) return const AuthState.unauthenticated();
+    final cafeName = await storage.getCafeName();
+    final cafeId   = await storage.getCafeId();
+    return AuthState(status: AuthStatus.authenticated, cafeName: cafeName, cafeId: cafeId);
+  }
+
+  Future<void> login({required String phone, required String password}) async {
+    // No state change to loading — router reacts to auth state, not loading state.
+    // Button spinner is handled locally by the login screen.
+    final api     = ref.read(apiServiceProvider);
+    final data    = await api.login(phone: phone, password: password);
+    ref.read(accountSuspendedProvider.notifier).state =
+        data['account_status'] == 'suspended';
+    final storage = ref.read(storageServiceProvider);
+    await storage.saveAuth(
+      token:    data['token'] as String,
+      cafeId:   data['cafe_id'] as int,
+      cafeName: data['cafe_name'] as String,
+    );
+    state = AsyncValue.data(AuthState(
+      status:   AuthStatus.authenticated,
+      cafeName: data['cafe_name'] as String,
+      cafeId:   data['cafe_id'] as int,
+    ));
+    // On failure, DioException propagates to the caller — state stays unauthenticated.
+  }
+
+  Future<void> register({
+    required String cafeName,
+    required String managerName,
+    required String email,
+    required String phone,
+    required String password,
+    required String passwordConfirm,
+  }) async {
+    final api  = ref.read(apiServiceProvider);
+    final data = await api.register(
+      cafeName:        cafeName,
+      managerName:     managerName,
+      email:           email,
+      phone:           phone,
+      password:        password,
+      passwordConfirm: passwordConfirm,
+    );
+    final storage = ref.read(storageServiceProvider);
+    await storage.saveAuth(
+      token:    data['token'] as String,
+      cafeId:   data['cafe_id'] as int,
+      cafeName: data['cafe_name'] as String,
+    );
+    state = AsyncValue.data(AuthState(
+      status:   AuthStatus.authenticated,
+      cafeName: data['cafe_name'] as String,
+      cafeId:   data['cafe_id'] as int,
+    ));
+    // On failure, DioException propagates to the caller — state stays unauthenticated.
+  }
+
+  Future<void> logout() async {
+    await ref.read(storageServiceProvider).clearAuth();
+    ref.read(accountSuspendedProvider.notifier).state = false;
+    state = const AsyncValue.data(AuthState.unauthenticated());
+  }
+}
+
+final authProvider = AsyncNotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);

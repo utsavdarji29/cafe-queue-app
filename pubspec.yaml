@@ -1,0 +1,77 @@
+name: cafe_queue_app
+description: Queue Manager — cafe queue management for staff.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.1
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # HTTP client with interceptors for JWT
+  dio: ^5.8.0+1
+
+  # State management
+  flutter_riverpod: ^2.6.1
+  riverpod_annotation: ^2.6.1
+
+  # Secure JWT storage
+  flutter_secure_storage: ^9.2.4
+
+  # Routing
+  go_router: ^14.6.3
+
+  # QR code rendering
+  qr_flutter: ^4.1.0
+
+  # Image picker for logo upload
+  image_picker: ^1.1.2
+
+  # QR code share / download / save
+  share_plus: ^10.1.4
+  path_provider: ^2.1.5
+  gal: ^2.3.0
+
+  # Date/time formatting
+  intl: ^0.20.2
+
+  # Premium typography — Playfair Display (serif) + JetBrains Mono
+  google_fonts: ^6.2.1
+
+  cupertino_icons: ^1.0.8
+
+  # Branded splash screen
+  flutter_native_splash: ^2.4.4
+  package_info_plus: ^9.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  build_runner: ^2.4.15
+  riverpod_generator: ^2.6.1
+  custom_lint: ^0.7.5
+  riverpod_lint: ^2.6.1
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "assets/images/app_icon.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#F5EDE6"
+  adaptive_icon_foreground: "assets/images/app_icon.png"
+
+flutter_native_splash:
+  color: "#FFF8F1"
+  android: true
+  ios: false
+  android_12:
+    color: "#FFF8F1"
