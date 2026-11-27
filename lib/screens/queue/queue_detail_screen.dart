@@ -6,6 +6,7 @@ import '../../models/queue_entry.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
+import 'widgets/queue_detail_skeleton.dart';
 
 class QueueDetailScreen extends ConsumerStatefulWidget {
   final int entryId;
@@ -79,16 +80,25 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
       body: FutureBuilder<QueueEntry>(
         future: _entryFuture,
         builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting || _actionLoading) {
-            return BrandedLoadingPanel(
-              message: _actionLoading ? 'Updating queue...' : 'Loading customer...',
-              subtitle: _actionLoading ? 'Syncing changes' : 'Fetching entry',
-            );
+          if (!snap.hasData && !snap.hasError) {
+            return const QueueDetailSkeleton();
           }
           if (snap.hasError) {
             return Center(child: Text('Error: ${snap.error}'));
           }
-          return _body(snap.data!);
+          // During an action the entry stays visible; a thin bar shows progress and taps are blocked.
+          return Stack(
+            children: [
+              AbsorbPointer(absorbing: _actionLoading, child: _body(snap.data!)),
+              if (_actionLoading)
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LinearProgressIndicator(minHeight: 3, semanticsLabel: 'Updating queue'),
+                ),
+            ],
+          );
         },
       ),
     );

@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account_status_provider.dart';
+import 'cafe_push_notification_provider.dart';
+import '../services/api_service.dart';
 import 'providers.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
@@ -39,6 +41,8 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     final data    = await api.login(phone: phone, password: password);
     ref.read(accountSuspendedProvider.notifier).state =
         data['account_status'] == 'suspended';
+    ref.read(suspensionReasonProvider.notifier).state =
+        data['account_status'] == 'suspended' ? ApiService.suspensionReason(data) : null;
     final storage = ref.read(storageServiceProvider);
     await storage.saveAuth(
       token:    data['token'] as String,
@@ -85,8 +89,10 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ref.read(cafePushNotificationProvider).unregisterDevice();
     await ref.read(storageServiceProvider).clearAuth();
     ref.read(accountSuspendedProvider.notifier).state = false;
+    ref.read(suspensionReasonProvider.notifier).state = null;
     state = const AsyncValue.data(AuthState.unauthenticated());
   }
 }

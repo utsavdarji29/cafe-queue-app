@@ -7,6 +7,7 @@ import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
+import '../screens/notifications/owner_notifications_screen.dart';
 import '../screens/queue/today_queue_screen.dart';
 import '../screens/queue/add_customer_screen.dart';
 import '../screens/queue/queue_detail_screen.dart';
@@ -41,6 +42,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/register',        builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
       GoRoute(path: '/dashboard', builder: (_, _) => const DashboardScreen()),
+      GoRoute(path: '/notifications', builder: (_, _) => const OwnerNotificationsScreen()),
       GoRoute(path: '/queue',     builder: (_, _) => const TodayQueueScreen()),
       GoRoute(path: '/queue/add',     builder: (_, _) => const AddCustomerScreen()),
       GoRoute(path: '/queue/history', builder: (_, _) => const QueueHistoryScreen()),

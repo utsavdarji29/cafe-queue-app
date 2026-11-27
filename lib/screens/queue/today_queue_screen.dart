@@ -6,6 +6,7 @@ import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
 import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
+import 'widgets/queue_list_skeleton.dart';
 
 class TodayQueueScreen extends ConsumerStatefulWidget {
   const TodayQueueScreen({super.key});
@@ -78,10 +79,7 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> {
           _filterBar(),
           _searchBar(),
           Expanded(child: queueAsync.when(
-            loading: () => const BrandedLoadingPanel(
-              message: 'Loading queue...',
-              subtitle: 'Checking live guests',
-            ),
+            loading: () => const QueueListSkeleton(label: 'Loading queue'),
             error:   (e, _) => _errorView(e),
             data:    (entries) => _list(entries),
           )),

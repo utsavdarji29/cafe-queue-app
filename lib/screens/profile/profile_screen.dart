@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
+import 'widgets/profile_skeleton.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -23,10 +24,7 @@ class ProfileScreen extends ConsumerWidget {
       child: Scaffold(
         backgroundColor: AppTheme.cream,
         body: profileAsync.when(
-          loading: () => const BrandedLoadingPanel(
-            message: 'Loading profile...',
-            subtitle: 'Fetching cafe details',
-          ),
+          loading: () => const ProfileSkeleton(),
           error: (e, _) => Center(child: Text('Error: $e')),
           data: (profile) => _ProfileBody(profile: profile),
         ),

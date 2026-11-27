@@ -11,7 +11,9 @@ final apiServiceProvider = Provider<ApiService>((ref) {
   return ApiService(
     storage,
     onUnauthorized: () => ref.read(authProvider.notifier).logout(),
-    onSuspensionChanged: (suspended) =>
-        ref.read(accountSuspendedProvider.notifier).state = suspended,
+    onSuspensionChanged: (suspended, reason) {
+      ref.read(suspensionReasonProvider.notifier).state = reason;
+      ref.read(accountSuspendedProvider.notifier).state = suspended;
+    },
   );
 });

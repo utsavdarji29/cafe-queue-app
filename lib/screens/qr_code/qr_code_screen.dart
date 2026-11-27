@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../config/app_theme.dart';
 import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
+import 'widgets/qr_code_skeleton.dart';
 
 class QrCodeScreen extends ConsumerStatefulWidget {
   const QrCodeScreen({super.key});
@@ -90,10 +91,7 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('QR Code')),
       body: qrAsync.when(
-        loading: () => const BrandedLoadingPanel(
-          message: 'Loading QR code...',
-          subtitle: 'Preparing join link',
-        ),
+        loading: () => const QrCodeSkeleton(),
         error: (e, _) => Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.wifi_off_rounded, size: 48, color: Colors.grey),

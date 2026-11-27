@@ -26,6 +26,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("cafeQueueDeviceTest").orNull == "true") {
+                applicationIdSuffix = ".devicetest"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

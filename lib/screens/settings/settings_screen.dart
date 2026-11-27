@@ -5,6 +5,7 @@ import '../../models/cafe_settings.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
+import 'widgets/settings_skeleton.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -16,10 +17,7 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: settingsAsync.when(
-        loading: () => const BrandedLoadingPanel(
-          message: 'Loading settings...',
-          subtitle: 'Preparing controls',
-        ),
+        loading: () => const SettingsSkeleton(),
         error:   (e, _) => Center(child: Text('Error: $e')),
         data:    (settings) => _SettingsForm(settings: settings),
       ),

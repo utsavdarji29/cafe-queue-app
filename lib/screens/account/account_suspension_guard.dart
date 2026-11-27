@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/account_status_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/owner_notifications_provider.dart';
 import '../../providers/providers.dart';
 import '../../providers/queue_provider.dart';
 import 'account_suspended_screen.dart';
@@ -29,6 +30,7 @@ class AccountSuspensionGuard extends ConsumerWidget {
         if (blocked)
           Positioned.fill(
             child: AccountSuspendedScreen(
+              reason: ref.watch(suspensionReasonProvider),
               onCheckAgain: () => _checkAccountStatus(ref),
               onSignOut: () => ref.read(authProvider.notifier).logout(),
             ),
@@ -44,6 +46,8 @@ class AccountSuspensionGuard extends ConsumerWidget {
       ref.invalidate(dashboardProvider);
       ref.invalidate(queueProvider);
       ref.invalidate(profileProvider);
+      ref.invalidate(ownerUnreadCountProvider);
+      ref.invalidate(ownerNotificationsProvider);
       return null;
     } on DioException catch (e) {
       return e.response?.statusCode == 403

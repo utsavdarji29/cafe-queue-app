@@ -6,6 +6,7 @@ import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
 import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
+import 'widgets/queue_list_skeleton.dart';
 
 class QueueHistoryScreen extends ConsumerStatefulWidget {
   const QueueHistoryScreen({super.key});
@@ -99,10 +100,7 @@ class _QueueHistoryScreenState extends ConsumerState<QueueHistoryScreen> {
           ),
           Expanded(
             child: historyAsync.when(
-              loading: () => const BrandedLoadingPanel(
-                message: 'Loading history...',
-                subtitle: 'Fetching past entries',
-              ),
+              loading: () => const QueueListSkeleton(label: 'Loading history'),
               error: (e, _) => Center(child: Text('Error: $e')),
               data: (entries) {
                 final filtered = _applyFilters(entries);

@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 import '../models/cafe_profile.dart';
 import '../models/cafe_settings.dart';
 import '../models/dashboard_stats.dart';
+import '../models/owner_notification.dart';
 import '../models/queue_entry.dart';
 import 'storage_service.dart';
 
@@ -11,12 +12,12 @@ class ApiService {
   late final Dio _dio;
   final StorageService _storage;
   final void Function()? _onUnauthorized;
-  final void Function(bool suspended)? _onSuspensionChanged;
+  final void Function(bool suspended, String? reason)? _onSuspensionChanged;
 
   ApiService(
     this._storage, {
     void Function()? onUnauthorized,
-    void Function(bool suspended)? onSuspensionChanged,
+    void Function(bool suspended, String? reason)? onSuspensionChanged,
   })  : _onUnauthorized = onUnauthorized,
         _onSuspensionChanged = onSuspensionChanged {
     _dio = Dio(BaseOptions(
@@ -36,21 +37,23 @@ class ApiService {
       },
       onResponse: (response, handler) {
         // A successful protected call proves the account is active again.
-        if (!_isPublicPath(response.requestOptions.path)) {
-          _onSuspensionChanged?.call(false);
+        if (!_isPublicPath(response.requestOptions.path) &&
+            response.requestOptions.path != '/cafe-push-device' &&
+            !response.requestOptions.path.startsWith('/owner-notifications')) {
+          _onSuspensionChanged?.call(false, null);
         }
         return handler.next(response);
       },
       onError: (error, handler) {
         if (isSuspendedResponse(error.response?.statusCode, error.response?.data)) {
-          _onSuspensionChanged?.call(true);
+          _onSuspensionChanged?.call(true, suspensionReason(error.response?.data));
         }
         if (error.response?.statusCode == 401) {
           // Only treat 401 as "session expired" for protected API calls.
           // A 401 on /login or /auth/* means wrong credentials — do NOT
           // trigger logout, which would rebuild the screen and swallow the error toast.
           final path = error.requestOptions.path;
-          if (!_isPublicPath(path)) {
+          if (!_isPublicPath(path) && path != '/cafe-push-device') {
             _onUnauthorized?.call();
           }
         }
@@ -62,9 +65,26 @@ class ApiService {
   static bool _isPublicPath(String path) =>
       path == '/login' || path == '/register' || path.startsWith('/auth/');
 
+  Future<void> updateCafePushDevice(String token, {bool revoke = false}) async {
+    await _dio.request<void>(
+      '/cafe-push-device',
+      data: {'token': token},
+      options: Options(
+        method: revoke ? 'DELETE' : 'POST',
+        sendTimeout: const Duration(seconds: 3),
+        receiveTimeout: const Duration(seconds: 3),
+      ),
+    );
+  }
+
   /// True when the server blocked the call because the account is suspended.
   static bool isSuspendedResponse(int? statusCode, Object? data) =>
       statusCode == 403 && data is Map && data['code'] == 'account_suspended';
+
+  static String? suspensionReason(Object? data) {
+    final reason = data is Map ? data['suspension_reason'] : null;
+    return reason is String && reason.trim().isNotEmpty ? reason.trim() : null;
+  }
 
   // ── Auth ────────────────────────────────────────────────────────────────────
 
@@ -177,6 +197,38 @@ class ApiService {
         ? json['data'] as Map<String, dynamic>
         : json;
     return DashboardStats.fromJson(payload);
+  }
+
+  // ── Owner notifications ─────────────────────────────────────────────────────
+
+  Future<OwnerNotificationPage> listOwnerNotifications({int? before}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/owner-notifications',
+      queryParameters: {'before': ?before},
+    );
+    final data = response.data!;
+    return (
+      items: (data['items'] as List<dynamic>)
+          .map((item) => OwnerNotification.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      nextCursor: data['next_cursor'] as int?,
+    );
+  }
+
+  Future<int> countUnreadOwnerNotifications() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/owner-notifications/unread-count',
+    );
+    return response.data!['count'] as int;
+  }
+
+  Future<void> markOwnerNotificationRead(int id) async {
+    await _dio.post<void>('/owner-notifications/$id/read');
+  }
+
+  /// Marks every unread notification of the signed-in owner as read.
+  Future<void> markAllOwnerNotificationsRead() async {
+    await _dio.post<void>('/owner-notifications/read-all');
   }
 
   // ── Queue ───────────────────────────────────────────────────────────────────

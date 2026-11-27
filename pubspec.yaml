@@ -45,6 +45,8 @@ dependencies:
   # Branded splash screen
   flutter_native_splash: ^2.4.4
   package_info_plus: ^9.0.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
 
 dev_dependencies:
   flutter_test:

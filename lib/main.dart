@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'config/app_theme.dart';
 import 'config/router.dart';
 import 'screens/account/account_suspension_guard.dart';
+import 'screens/notifications/cafe_push_notification_bridge.dart';
 
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -11,20 +12,30 @@ void main() {
   runApp(const ProviderScope(child: CafeQueueApp()));
 }
 
-class CafeQueueApp extends ConsumerWidget {
+class CafeQueueApp extends ConsumerStatefulWidget {
   const CafeQueueApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CafeQueueApp> createState() => _CafeQueueAppState();
+}
+
+class _CafeQueueAppState extends ConsumerState<CafeQueueApp> {
+  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
       title: 'Queue Manager',
       theme: AppTheme.theme,
       routerConfig: router,
+      scaffoldMessengerKey: _messengerKey,
       debugShowCheckedModeBanner: false,
-      builder: (context, child) =>
-          AccountSuspensionGuard(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => CafePushNotificationBridge(
+        messengerKey: _messengerKey,
+        child: AccountSuspensionGuard(child: child ?? const SizedBox.shrink()),
+      ),
     );
   }
 }

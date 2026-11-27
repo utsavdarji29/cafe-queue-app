@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../config/app_theme.dart';
 import '../../models/dashboard_stats.dart';
+import 'widgets/dashboard_skeleton.dart';
+import '../../providers/owner_notifications_provider.dart';
 import '../../models/queue_entry.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
@@ -55,12 +57,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         body: RefreshIndicator(
           color: AppTheme.brown,
           displacement: 90,
-          onRefresh: () => ref.refresh(dashboardProvider.future),
+          onRefresh: () {
+            ref.invalidate(ownerUnreadCountProvider);
+            return ref.refresh(dashboardProvider.future);
+          },
           child: dashAsync.when(
-            loading: () => const BrandedLoadingPanel(
-              message: 'Loading dashboard...',
-              subtitle: 'Syncing queue stats',
-            ),
+            // The hero is known before the stats arrive, so only the stats show a skeleton.
+            loading: () => _body(null, cafeName, logoUrl),
             error: (e, _) => _errorView(e),
             data: (stats) => _body(stats, cafeName, logoUrl),
           ),
@@ -72,7 +75,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Body ──────────────────────────────────────────────────────────────────
 
-  Widget _body(DashboardStats stats, String cafeName, String? logoUrl) {
+  Widget _body(DashboardStats? stats, String cafeName, String? logoUrl) {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -80,6 +83,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             clipBehavior: Clip.none,
             children: [
               _heroHeader(cafeName),
+              Positioned(top: 8, right: 16, child: SafeArea(child: _notificationBell())),
               Positioned(
                 bottom: -44,
                 right: 20,
@@ -91,7 +95,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 62, 16, 32),
           sliver: SliverList(
-            delegate: SliverChildListDelegate([
+            delegate: SliverChildListDelegate(stats == null ? const [DashboardSkeleton()] : [
               _sectionLabel("Today's Activity"),
               const SizedBox(height: 12),
               _statsGrid(stats),
@@ -113,6 +117,34 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   // ── Hero header ───────────────────────────────────────────────────────────
+
+  Widget _notificationBell() {
+    final count = ref.watch(ownerUnreadCountProvider).valueOrNull ?? 0;
+    return IconButton(
+      tooltip: count == 0 ? 'Notifications' : 'Notifications ($count unread)',
+      onPressed: () {
+        ref.invalidate(ownerUnreadCountProvider);
+        context.push('/notifications');
+      },
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.12),
+      ),
+      icon: Badge(
+        isLabelVisible: count > 0,
+        backgroundColor: AppTheme.amber,
+        textColor: AppTheme.brownDark,
+        offset: const Offset(6, -6),
+        label: Text(
+          count > 99 ? '99+' : '$count',
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5),
+        ),
+        child: Icon(
+          count > 0 ? Icons.notifications_rounded : Icons.notifications_none_rounded,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
 
   Widget _heroHeader(String cafeName) {
     final dateStr = DateFormat('EEEE, d MMMM').format(DateTime.now());
