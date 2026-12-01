@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
+import '../widgets/queue_wait_labels.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
@@ -175,12 +176,14 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     final rows = <Widget>[
       _infoRow(Icons.people_outline, 'Party size',
           '${entry.partySize} ${entry.partySize == 1 ? "person" : "people"}'),
+      // Same "ahead" and wait range the customer sees on their tracking page.
       if (entry.isActive) ...[
-        _infoRow(Icons.format_list_numbered, 'Position', '#${entry.position} in queue'),
-        if (entry.peopleAhead > 0)
-          _infoRow(Icons.person_outline, 'People ahead', '${entry.peopleAhead}'),
-        if (entry.estimatedWaitMinutes != null && entry.estimatedWaitMinutes! > 0)
-          _infoRow(Icons.schedule_outlined, 'Est. wait', '~${entry.estimatedWaitMinutes} min'),
+        if (entry.groupsAhead != null)
+          _infoRow(Icons.person_outline, 'Ahead', QueueWaitLabels.buildGroupsAhead(entry.groupsAhead!)),
+        if (QueueWaitLabels.buildWaitRange(entry) != null)
+          _infoRow(Icons.schedule_outlined, 'Est. wait', QueueWaitLabels.buildWaitRange(entry)!),
+        if (entry.etaSlower)
+          _infoRow(Icons.hourglass_bottom_outlined, 'Tables', 'Freeing slower than usual'),
       ],
       _infoRow(Icons.login_outlined, 'Source',
           entry.source == 'qr' ? 'QR Scan' : 'Staff Added'),

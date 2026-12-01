@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
+import '../widgets/queue_wait_labels.dart';
 import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
 import 'widgets/queue_list_skeleton.dart';
@@ -346,14 +347,12 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
                               '${entry.partySize} ${entry.partySize == 1 ? "person" : "people"}',
                               style: const TextStyle(color: Colors.grey, fontSize: 12),
                             ),
-                            if (entry.isActive &&
-                                entry.estimatedWaitMinutes != null &&
-                                entry.estimatedWaitMinutes! > 0) ...[
+                            if (entry.isActive && QueueWaitLabels.buildWaitRange(entry) != null) ...[
                               const SizedBox(width: 10),
                               const Icon(Icons.schedule_outlined, size: 13, color: Colors.grey),
                               const SizedBox(width: 3),
                               Text(
-                                '~${entry.estimatedWaitMinutes} min',
+                                QueueWaitLabels.buildWaitRange(entry)!,
                                 style: AppTheme.mono(11, weight: FontWeight.w600, color: AppTheme.brown),
                               ),
                             ],

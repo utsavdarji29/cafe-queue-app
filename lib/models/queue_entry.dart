@@ -8,9 +8,16 @@ class QueueEntry {
   final String status;
   final String statusLabel;
   final String source;
+  /// Place among waiting guests; 1 gets the big Call button.
   final int position;
-  final int peopleAhead;
   final int? estimatedWaitMinutes;
+  /// Groups still to be seated before this guest, as the customer's page shows (null once called).
+  final int? groupsAhead;
+  /// Smart ETA range in minutes (null once called or on an older server).
+  final int? etaLow;
+  final int? etaHigh;
+  /// True when no table has freed for much longer than usual.
+  final bool etaSlower;
   final String trackingToken;
   final DateTime? calledAt;
   final DateTime? seatedAt;
@@ -29,8 +36,11 @@ class QueueEntry {
     required this.statusLabel,
     required this.source,
     required this.position,
-    required this.peopleAhead,
     this.estimatedWaitMinutes,
+    this.groupsAhead,
+    this.etaLow,
+    this.etaHigh,
+    this.etaSlower = false,
     required this.trackingToken,
     this.calledAt,
     this.seatedAt,
@@ -50,8 +60,11 @@ class QueueEntry {
     statusLabel:           json['status_label'] as String? ?? json['status'] as String? ?? '',
     source:                json['source'] as String? ?? '',
     position:              json['position'] as int? ?? 0,
-    peopleAhead:           json['people_ahead'] as int? ?? 0,
     estimatedWaitMinutes:  json['estimated_wait_minutes'] as int?,
+    groupsAhead:           json['groups_ahead'] as int?,
+    etaLow:                json['eta_low'] as int?,
+    etaHigh:               json['eta_high'] as int?,
+    etaSlower:             json['eta_slower'] as bool? ?? false,
     trackingToken:         json['tracking_token'] as String? ?? '',
     calledAt:              json['called_at'] != null ? DateTime.parse(json['called_at'] as String).toLocal() : null,
     seatedAt:              json['seated_at'] != null ? DateTime.parse(json['seated_at'] as String).toLocal() : null,

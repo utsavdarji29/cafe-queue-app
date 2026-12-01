@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../config/app_theme.dart';
 import '../../models/cafe_settings.dart';
@@ -144,6 +145,23 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           ]),
         ),
         const SizedBox(height: 28),
+        if (widget.settings.support.isNotEmpty) ...[
+          _section('Help & Support'),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Need help?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                const SizedBox(height: 8),
+                if (widget.settings.support['phone'] case final String value) _supportRow(context, Icons.phone_outlined, 'Phone', value),
+                if (widget.settings.support['whatsapp'] case final String value) _supportRow(context, Icons.chat_outlined, 'WhatsApp', value),
+                if (widget.settings.support['email'] case final String value) _supportRow(context, Icons.email_outlined, 'Email', value),
+                if (widget.settings.support['hours'] case final String value) _supportRow(context, Icons.schedule_outlined, 'Hours', value, copy: false),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         ElevatedButton.icon(
           onPressed: _saving ? null : _save,
           icon: _saving
@@ -155,6 +173,24 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           label: const Text('Save Settings'),
         ),
       ],
+    );
+  }
+
+  Widget _supportRow(BuildContext context, IconData icon, String label, String value, {bool copy = true}) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      leading: Icon(icon, color: AppTheme.brown),
+      title: Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+      subtitle: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+      trailing: copy ? IconButton(
+        tooltip: 'Copy',
+        icon: const Icon(Icons.copy_outlined, size: 18),
+        onPressed: () {
+          Clipboard.setData(ClipboardData(text: value));
+          AppSnackBar.success(context, '$label copied');
+        },
+      ) : null,
     );
   }
 

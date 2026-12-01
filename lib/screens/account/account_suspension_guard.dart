@@ -19,6 +19,9 @@ class AccountSuspensionGuard extends ConsumerWidget {
     final signedIn =
         ref.watch(authProvider).valueOrNull?.status == AuthStatus.authenticated;
     final blocked = suspended && signedIn;
+    final support = ref.watch(supportDetailsProvider).isNotEmpty
+        ? ref.watch(supportDetailsProvider)
+        : (ref.watch(settingsProvider).valueOrNull?.support ?? const <String, dynamic>{});
 
     // The app stays mounted underneath so the router keeps its state.
     return Stack(
@@ -31,6 +34,7 @@ class AccountSuspensionGuard extends ConsumerWidget {
           Positioned.fill(
             child: AccountSuspendedScreen(
               reason: ref.watch(suspensionReasonProvider),
+              support: support,
               onCheckAgain: () => _checkAccountStatus(ref),
               onSignOut: () => ref.read(authProvider.notifier).logout(),
             ),

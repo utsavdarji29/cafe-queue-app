@@ -9,6 +9,7 @@ import '../../models/dashboard_stats.dart';
 import 'widgets/dashboard_skeleton.dart';
 import '../../providers/owner_notifications_provider.dart';
 import '../../models/queue_entry.dart';
+import '../widgets/queue_wait_labels.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
 import '../../config/app_config.dart';
@@ -348,8 +349,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         style: AppTheme.sans(12,
                             color: Colors.white.withValues(alpha: 0.7)),
                       ),
-                      if (entry.estimatedWaitMinutes != null &&
-                          entry.estimatedWaitMinutes! > 0) ...[
+                      if (QueueWaitLabels.buildWaitRange(entry) != null) ...[
                         Text('  ·  ',
                             style: AppTheme.sans(12,
                                 color:
@@ -358,7 +358,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             size: 12,
                             color: Colors.white.withValues(alpha: 0.65)),
                         const SizedBox(width: 3),
-                        Text('~${entry.estimatedWaitMinutes} min',
+                        Text(QueueWaitLabels.buildWaitRange(entry)!,
                             style: AppTheme.mono(11,
                                 weight: FontWeight.w600,
                                 color: const Color(0xFFFFD166))),

@@ -43,6 +43,8 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
         data['account_status'] == 'suspended';
     ref.read(suspensionReasonProvider.notifier).state =
         data['account_status'] == 'suspended' ? ApiService.suspensionReason(data) : null;
+    ref.read(supportDetailsProvider.notifier).state =
+        (data['support'] as Map?)?.cast<String, dynamic>() ?? const {};
     final storage = ref.read(storageServiceProvider);
     await storage.saveAuth(
       token:    data['token'] as String,
@@ -93,6 +95,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     await ref.read(storageServiceProvider).clearAuth();
     ref.read(accountSuspendedProvider.notifier).state = false;
     ref.read(suspensionReasonProvider.notifier).state = null;
+    ref.read(supportDetailsProvider.notifier).state = const {};
     state = const AsyncValue.data(AuthState.unauthenticated());
   }
 }
