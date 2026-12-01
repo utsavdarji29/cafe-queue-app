@@ -11,8 +11,10 @@ final apiServiceProvider = Provider<ApiService>((ref) {
   return ApiService(
     storage,
     onUnauthorized: () => ref.read(authProvider.notifier).logout(),
-    onSuspensionChanged: (suspended, reason) {
+    onSuspensionChanged: (suspended, reason, support) {
       ref.read(suspensionReasonProvider.notifier).state = reason;
+      // Keep the login's contacts unless the block answer brings newer ones.
+      if (support.isNotEmpty) ref.read(supportDetailsProvider.notifier).state = support;
       ref.read(accountSuspendedProvider.notifier).state = suspended;
     },
   );

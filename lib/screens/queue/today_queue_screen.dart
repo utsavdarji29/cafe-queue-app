@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
+import '../widgets/undo_snack_bar.dart';
 import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
 import 'widgets/queue_list_skeleton.dart';
@@ -239,10 +240,19 @@ class _QueueCard extends ConsumerStatefulWidget {
 class _QueueCardState extends ConsumerState<_QueueCard> {
   bool _loading = false;
 
-  Future<void> _run(Future<QueueEntry> Function() action) async {
+  /// Runs an owner action; with [undoMessage] and [undo] it then offers UNDO for a mistaken tap.
+  Future<void> _run(
+    Future<QueueEntry> Function() action, {
+    String? undoMessage,
+    Future<QueueEntry> Function()? undo,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => _loading = true);
     try {
       await action();
+      if (undoMessage != null && undo != null) {
+        UndoSnackBar.show(messenger, message: undoMessage, onUndo: () => undo());
+      }
     } catch (e) {
       if (!mounted) return;
       AppSnackBar.error(context, 'Failed to refresh queue. Please try again.');
@@ -395,7 +405,11 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
         title: 'Call Customer',
         message: 'Call ${entry.displayName} (#${entry.queueNumber}) to the counter?',
         color: AppTheme.brown,
-        onConfirm: () => _run(() => notifier.call(entry.id)),
+        onConfirm: () => _run(
+          () => notifier.call(entry.id),
+          undoMessage: '#${entry.queueNumber} called',
+          undo: () => notifier.undoCall(entry.id),
+        ),
       );
 
       return SizedBox(
@@ -443,7 +457,11 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
             title: 'No Show',
             message: 'Mark ${entry.displayName} as no-show?',
             color: Colors.orange,
-            onConfirm: () => _run(() => notifier.noShow(entry.id)),
+            onConfirm: () => _run(
+              () => notifier.noShow(entry.id),
+              undoMessage: '#${entry.queueNumber} marked no-show',
+              undo: () => notifier.restore(entry.id),
+            ),
           ),
           icon: const Icon(Icons.person_off_outlined, size: 15, color: Colors.orange),
           label: const Text('No-show', style: TextStyle(color: Colors.orange)),
@@ -461,7 +479,11 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
             title: 'Cancel',
             message: "Cancel ${entry.displayName}'s entry?",
             color: AppTheme.error,
-            onConfirm: () => _run(() => notifier.cancel(entry.id)),
+            onConfirm: () => _run(
+              () => notifier.cancel(entry.id),
+              undoMessage: '#${entry.queueNumber} cancelled',
+              undo: () => notifier.restore(entry.id),
+            ),
           ),
           icon: const Icon(Icons.cancel_outlined, size: 15, color: AppTheme.error),
           label: const Text('Cancel', style: TextStyle(color: AppTheme.error)),

@@ -19,8 +19,11 @@ class AccountSuspensionGuard extends ConsumerWidget {
     final signedIn =
         ref.watch(authProvider).valueOrNull?.status == AuthStatus.authenticated;
     final blocked = suspended && signedIn;
-    final support = ref.watch(supportDetailsProvider).isNotEmpty
-        ? ref.watch(supportDetailsProvider)
+    final loginSupport = ref.watch(supportDetailsProvider);
+    // Settings are fetched only while the block screen shows and login gave no support details,
+    // so the app does not call the API on every start.
+    final support = !blocked || loginSupport.isNotEmpty
+        ? loginSupport
         : (ref.watch(settingsProvider).valueOrNull?.support ?? const <String, dynamic>{});
 
     // The app stays mounted underneath so the router keeps its state.

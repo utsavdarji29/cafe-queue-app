@@ -62,6 +62,26 @@ class QueueNotifier extends AsyncNotifier<List<QueueEntry>> {
     _refreshDashboard();
     return entry;
   }
+
+  Future<QueueEntry> updateCustomer(int id, {required String phone, required int partySize, String? customerName}) async {
+    final entry = await ref.read(apiServiceProvider).updateCustomer(id, phone: phone, partySize: partySize, customerName: customerName);
+    await refresh();
+    return entry;
+  }
+
+  Future<QueueEntry> undoCall(int id) async {
+    final entry = await ref.read(apiServiceProvider).undoCall(id);
+    await refresh();
+    _refreshDashboard();
+    return entry;
+  }
+
+  Future<QueueEntry> restore(int id) async {
+    final entry = await ref.read(apiServiceProvider).restoreCustomer(id);
+    await refresh();
+    _refreshDashboard();
+    return entry;
+  }
 }
 
 final queueProvider = AsyncNotifierProvider<QueueNotifier, List<QueueEntry>>(QueueNotifier.new);

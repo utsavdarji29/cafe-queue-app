@@ -18,6 +18,12 @@ class QueueEntry {
   final int? etaHigh;
   /// True when no table has freed for much longer than usual.
   final bool etaSlower;
+  /// True while the guest is in line, so party size, name and phone can be corrected.
+  final bool canEdit;
+  /// True while a call made by mistake can still be undone.
+  final bool canUndoCall;
+  /// True when a cancelled, skipped or no-show guest can be restored today.
+  final bool canRestore;
   final String trackingToken;
   final DateTime? calledAt;
   final DateTime? seatedAt;
@@ -41,6 +47,9 @@ class QueueEntry {
     this.etaLow,
     this.etaHigh,
     this.etaSlower = false,
+    this.canEdit = false,
+    this.canUndoCall = false,
+    this.canRestore = false,
     required this.trackingToken,
     this.calledAt,
     this.seatedAt,
@@ -65,6 +74,9 @@ class QueueEntry {
     etaLow:                json['eta_low'] as int?,
     etaHigh:               json['eta_high'] as int?,
     etaSlower:             json['eta_slower'] as bool? ?? false,
+    canEdit:               json['can_edit'] as bool? ?? false,
+    canUndoCall:           json['can_undo_call'] as bool? ?? false,
+    canRestore:            json['can_restore'] as bool? ?? false,
     trackingToken:         json['tracking_token'] as String? ?? '',
     calledAt:              json['called_at'] != null ? DateTime.parse(json['called_at'] as String).toLocal() : null,
     seatedAt:              json['seated_at'] != null ? DateTime.parse(json['seated_at'] as String).toLocal() : null,

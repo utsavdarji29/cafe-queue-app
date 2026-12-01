@@ -12,12 +12,13 @@ class ApiService {
   late final Dio _dio;
   final StorageService _storage;
   final void Function()? _onUnauthorized;
-  final void Function(bool suspended, String? reason)? _onSuspensionChanged;
+  /// Called with the suspension state, its reason and the support contacts the server sends with it.
+  final void Function(bool suspended, String? reason, Map<String, dynamic> support)? _onSuspensionChanged;
 
   ApiService(
     this._storage, {
     void Function()? onUnauthorized,
-    void Function(bool suspended, String? reason)? onSuspensionChanged,
+    void Function(bool suspended, String? reason, Map<String, dynamic> support)? onSuspensionChanged,
   })  : _onUnauthorized = onUnauthorized,
         _onSuspensionChanged = onSuspensionChanged {
     _dio = Dio(BaseOptions(
@@ -40,13 +41,13 @@ class ApiService {
         if (!_isPublicPath(response.requestOptions.path) &&
             response.requestOptions.path != '/cafe-push-device' &&
             !response.requestOptions.path.startsWith('/owner-notifications')) {
-          _onSuspensionChanged?.call(false, null);
+          _onSuspensionChanged?.call(false, null, const {});
         }
         return handler.next(response);
       },
       onError: (error, handler) {
         if (isSuspendedResponse(error.response?.statusCode, error.response?.data)) {
-          _onSuspensionChanged?.call(true, suspensionReason(error.response?.data));
+          _onSuspensionChanged?.call(true, suspensionReason(error.response?.data), suspensionSupport(error.response?.data));
         }
         if (error.response?.statusCode == 401) {
           // Only treat 401 as "session expired" for protected API calls.
@@ -84,6 +85,12 @@ class ApiService {
   static String? suspensionReason(Object? data) {
     final reason = data is Map ? data['suspension_reason'] : null;
     return reason is String && reason.trim().isNotEmpty ? reason.trim() : null;
+  }
+
+  /// Support contacts sent with a suspension, so an owner already signed in can reach support.
+  static Map<String, dynamic> suspensionSupport(Object? data) {
+    final support = data is Map ? data['support'] : null;
+    return support is Map ? support.cast<String, dynamic>() : const {};
   }
 
   // ── Auth ────────────────────────────────────────────────────────────────────
@@ -260,6 +267,20 @@ class ApiService {
     return res.data as Map<String, dynamic>;
   }
 
+  /// Corrects a guest's phone, party size and name; throws a DioException with 409 for a phone already in the queue.
+  Future<QueueEntry> updateCustomer(int id, {
+    required String phone,
+    required int partySize,
+    String? customerName,
+  }) async {
+    final res = await _dio.patch('/queue/$id', data: {
+      'phone':         phone,
+      'party_size':    partySize,
+      'customer_name': customerName ?? '',
+    });
+    return QueueEntry.fromJson((res.data as Map<String, dynamic>)['entry'] as Map<String, dynamic>);
+  }
+
   Future<QueueEntry> getEntry(int id) async {
     final res = await _dio.get('/queue/$id');
     return QueueEntry.fromJson(res.data as Map<String, dynamic>);
@@ -270,6 +291,10 @@ class ApiService {
   Future<QueueEntry> skipCustomer(int id)   => _patchAction(id, 'skip');
   Future<QueueEntry> cancelCustomer(int id) => _patchAction(id, 'cancel');
   Future<QueueEntry> noShowCustomer(int id) => _patchAction(id, 'no-show');
+  /// Undoes a call made by mistake (guest keeps token and place).
+  Future<QueueEntry> undoCall(int id)       => _patchAction(id, 'undo-call');
+  /// Brings a guest cancelled, skipped or marked no-show by mistake back to the queue.
+  Future<QueueEntry> restoreCustomer(int id) => _patchAction(id, 'restore');
 
   Future<QueueEntry> _patchAction(int id, String action) async {
     final res = await _dio.patch('/queue/$id/$action');

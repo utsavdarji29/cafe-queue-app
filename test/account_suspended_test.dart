@@ -1,5 +1,7 @@
 import 'package:cafe_queue_app/providers/account_status_provider.dart';
+import 'package:cafe_queue_app/models/cafe_settings.dart';
 import 'package:cafe_queue_app/providers/auth_provider.dart';
+import 'package:cafe_queue_app/providers/queue_provider.dart';
 import 'package:cafe_queue_app/screens/account/account_suspension_guard.dart';
 import 'package:cafe_queue_app/screens/account/account_suspended_screen.dart';
 import 'package:cafe_queue_app/services/api_service.dart';
@@ -21,6 +23,8 @@ Future<void> _pumpGuard(
   required bool suspended,
   String? reason,
   AuthStatus status = AuthStatus.authenticated,
+  Map<String, dynamic> loginSupport = const {},
+  Map<String, dynamic> settingsSupport = const {},
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -28,6 +32,9 @@ Future<void> _pumpGuard(
         accountSuspendedProvider.overrideWith((ref) => suspended),
         suspensionReasonProvider.overrideWith((ref) => reason),
         authProvider.overrideWith(() => _FakeAuth(status)),
+        supportDetailsProvider.overrideWith((ref) => loginSupport),
+        // No real API in tests: settings answer from memory.
+        settingsProvider.overrideWith((ref) async => CafeSettings.fromJson({'support': settingsSupport})),
       ],
       child: const MaterialApp(
         home: AccountSuspensionGuard(child: Scaffold(body: Text('Dashboard'))),
@@ -55,6 +62,17 @@ void main() {
     expect(find.text('Check Again'), findsOneWidget);
   });
 
+  testWidgets('support details from login show on the block screen', (tester) async {
+    await _pumpGuard(tester, suspended: true, loginSupport: {'phone': '+91 90000 11111'});
+    expect(find.text('+91 90000 11111'), findsOneWidget);
+  });
+
+  testWidgets('without login support details, the block screen falls back to settings', (tester) async {
+    await _pumpGuard(tester, suspended: true, settingsSupport: {'email': 'help@cafequeue.in'});
+    await tester.pump();
+    expect(find.text('help@cafequeue.in'), findsOneWidget);
+  });
+
   testWidgets('active account sees the app', (tester) async {
     await _pumpGuard(tester, suspended: false);
     expect(find.byType(AccountSuspendedScreen), findsNothing);
@@ -67,6 +85,15 @@ void main() {
       status: AuthStatus.unauthenticated,
     );
     expect(find.byType(AccountSuspendedScreen), findsNothing);
+  });
+
+  test('support contacts sent with a suspension are read for the block screen', () {
+    expect(
+      ApiService.suspensionSupport({'code': 'account_suspended', 'support': {'phone': '+91 90000 11111'}}),
+      {'phone': '+91 90000 11111'},
+    );
+    expect(ApiService.suspensionSupport({'code': 'account_suspended'}), isEmpty, reason: 'Older server: no contacts.');
+    expect(ApiService.suspensionSupport({'code': 'account_suspended', 'support': []}), isEmpty, reason: 'PHP sends [] for an empty list.');
   });
 
   test('only the account_suspended code counts as a suspension', () {

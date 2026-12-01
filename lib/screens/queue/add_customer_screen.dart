@@ -161,7 +161,10 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
                   TextFormField(
                     controller: _nameCtrl,
                     textCapitalization: TextCapitalization.words,
+                    // Same limit as the server (the name column holds 100 characters).
+                    maxLength: 100,
                     decoration: const InputDecoration(
+                      counterText: '',
                       labelText: 'Customer name (optional)',
                       prefixIcon: Icon(Icons.person_outline),
                       hintText: 'e.g. Riya Sharma',

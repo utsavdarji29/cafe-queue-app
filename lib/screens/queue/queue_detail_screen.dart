@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
+import 'widgets/edit_customer_sheet.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
@@ -111,6 +111,11 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
       children: [
         _headerCard(entry),
         const SizedBox(height: 14),
+        // A mistaken Call, Skip, Cancel or No-show can be undone right here, at the top.
+        if (entry.canUndoCall || entry.canRestore) ...[
+          _mistakeUndoCard(entry),
+          const SizedBox(height: 14),
+        ],
         _detailsCard(entry),
         const SizedBox(height: 24),
         if (entry.isActive) _actionButtons(entry),
@@ -270,11 +275,98 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     );
   }
 
+  // ── Undo a mistake ─────────────────────────────────────────────────────────
+
+  /// What just happened to the guest, in the owner's words.
+  String _mistakeTitle(QueueEntry entry) => switch (entry.status) {
+        'called' => '#${entry.queueNumber} was called',
+        'skipped' => '#${entry.queueNumber} was skipped',
+        'cancelled' => '#${entry.queueNumber} was cancelled',
+        'no_show' => '#${entry.queueNumber} was marked no-show',
+        _ => '#${entry.queueNumber}',
+      };
+
+  /// Clear card at the top: "Was this a mistake? Undo" brings the guest back to the same place.
+  Widget _mistakeUndoCard(QueueEntry entry) {
+    final notifier = ref.read(queueProvider.notifier);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF4E0),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.amber.withValues(alpha: 0.55)),
+      ),
+      child: Row(children: [
+        const Icon(Icons.undo_rounded, color: AppTheme.amber, size: 26),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_mistakeTitle(entry), style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.brownDark)),
+            const SizedBox(height: 2),
+            Text(
+              'Was this a mistake? Undo puts them back in the same place.',
+              style: AppTheme.sans(12, color: AppTheme.brownDark.withValues(alpha: 0.65)),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        ElevatedButton(
+          onPressed: () => _undoMistake(
+            () => entry.canUndoCall ? notifier.undoCall(entry.id) : notifier.restore(entry.id),
+          ),
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.brown,
+            minimumSize: const Size(76, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+          ),
+          child: const Text('Undo'),
+        ),
+      ]),
+    );
+  }
+
+  /// Opens the edit sheet and shows the saved details.
+  Future<void> _editDetails(QueueEntry entry) async {
+    final updated = await showEditCustomerSheet(context, entry);
+    if (updated == null || !mounted) return;
+    setState(() => _entryFuture = Future.value(updated));
+    AppSnackBar.success(context, 'Details saved for #${updated.queueNumber}.');
+  }
+
+  /// Runs the undo; if someone already changed the guest, shows the latest state instead of an error.
+  Future<void> _undoMistake(Future<QueueEntry> Function() undo) async {
+    setState(() => _actionLoading = true);
+    try {
+      final entry = await undo();
+      if (!mounted) return;
+      setState(() {
+        _entryFuture = Future.value(entry);
+        _actionLoading = false;
+      });
+      AppSnackBar.success(context, 'Done. #${entry.queueNumber} is back in the queue.');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _entryFuture = ref.read(apiServiceProvider).getEntry(widget.entryId);
+        _actionLoading = false;
+      });
+      AppSnackBar.info(context, 'This guest was already updated.');
+    }
+  }
+
   // ── Action buttons ─────────────────────────────────────────────────────────
 
   Widget _actionButtons(QueueEntry entry) {
     final notifier = ref.read(queueProvider.notifier);
     final items = <Widget>[];
+
+    if (entry.canEdit) {
+      items.add(_outlineBtn(
+        label: 'Edit Details',
+        icon: Icons.edit_outlined,
+        onPressed: () => _editDetails(entry),
+      ));
+    }
 
     if (entry.status == 'waiting' || entry.status == 'next') {
       items.add(_solidBtn(
@@ -324,11 +416,8 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
         title: 'Cancel',
         message: "Cancel ${entry.displayName}'s entry?",
         color: AppTheme.error,
-        onConfirm: () => _doAction(() async {
-          final e = await notifier.cancel(entry.id);
-          if (mounted) context.pop();
-          return e;
-        }),
+        // The screen stays open so the "Undo" card is visible if this was a mistake.
+        onConfirm: () => _doAction(() => notifier.cancel(entry.id)),
       ),
     ));
 
