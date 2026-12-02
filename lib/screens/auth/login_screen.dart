@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
+import '../../config/indian_mobile.dart';
 import '../../providers/auth_provider.dart';
 import '../widgets/shared.dart';
 
@@ -225,11 +226,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             label: 'PHONE NUMBER',
             ctrl: _loginPhone,
             icon: Icons.phone_outlined,
-            hint: '+91 98765 43210',
-            keyboard: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d\+\s\-]'))],
-            validator: (v) =>
-                (v == null || v.trim().isEmpty) ? 'Enter your phone number' : null,
+            hint: '98765 43210',
+            keyboard: TextInputType.number,
+            inputFormatters: IndianMobile.inputFormatters,
+            prefixText: IndianMobile.prefix,
+            validator: IndianMobile.validateAccount,
           ),
           const SizedBox(height: 16),
           // PASSWORD label + forgot link on same row
@@ -334,14 +335,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             label: 'PHONE NUMBER',
             ctrl: _regPhone,
             icon: Icons.phone_outlined,
-            hint: '+91 98765 43210',
-            keyboard: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d\+\s\-]'))],
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Phone number is required';
-              if (v.trim().length < 7) return 'Enter a valid phone number';
-              return null;
-            },
+            hint: '98765 43210',
+            keyboard: TextInputType.number,
+            inputFormatters: IndianMobile.inputFormatters,
+            prefixText: IndianMobile.prefix,
+            validator: IndianMobile.validate,
           ),
           const SizedBox(height: 16),
           _buildField(
@@ -396,6 +394,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     TextInputType keyboard = TextInputType.text,
     TextCapitalization capitalize = TextCapitalization.none,
     List<TextInputFormatter>? inputFormatters,
+    String? prefixText,
     bool? obscure,
     VoidCallback? onToggleObscure,
     String? Function(String?)? validator,
@@ -424,6 +423,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           decoration: InputDecoration(
             hintText: hint,
             prefixIcon: Icon(icon, color: AppTheme.brown, size: 18),
+            prefixText: prefixText,
+            prefixStyle: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.brown),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.92),
             suffixIcon: onToggleObscure != null

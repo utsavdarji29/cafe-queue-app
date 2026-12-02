@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../config/app_theme.dart';
+import '../../config/indian_mobile.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
 
@@ -293,14 +294,11 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             label:    'PHONE NUMBER',
             ctrl:     _phoneCtrl,
             icon:     Icons.phone_outlined,
-            hint:     '+91 98765 43210',
-            keyboard: TextInputType.phone,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d\+\s\-]'))],
-            validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Enter your phone number';
-              if (v.trim().length < 7) return 'Enter a valid phone number';
-              return null;
-            },
+            hint:     '98765 43210',
+            keyboard: TextInputType.number,
+            inputFormatters: IndianMobile.inputFormatters,
+            prefixText: IndianMobile.prefix,
+            validator: IndianMobile.validateAccount,
           ),
           const SizedBox(height: 28),
           _buildCtaButton(label: 'Send OTP', loading: _loading, onTap: _sendOtp),
@@ -331,7 +329,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
             children: [
               const TextSpan(text: 'A 6-digit code was sent to '),
               TextSpan(
-                text:  _phoneCtrl.text.trim(),
+                text:  '${IndianMobile.prefix}${_phoneCtrl.text.trim()}',
                 style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.brownDark),
               ),
             ],
@@ -463,6 +461,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
     required String hint,
     TextInputType keyboard = TextInputType.text,
     List<TextInputFormatter>? inputFormatters,
+    String? prefixText,
     bool? obscure,
     VoidCallback? onToggleObscure,
     String? Function(String?)? validator,
@@ -483,6 +482,8 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           decoration: InputDecoration(
             hintText:   hint,
             prefixIcon: Icon(icon, color: AppTheme.brown, size: 18),
+            prefixText: prefixText,
+            prefixStyle: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.brown),
             filled:     true,
             fillColor:  Colors.white.withValues(alpha: 0.92),
             suffixIcon: onToggleObscure != null

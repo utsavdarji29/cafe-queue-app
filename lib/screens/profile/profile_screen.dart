@@ -1,10 +1,10 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
+import '../../config/indian_mobile.dart';
 import '../../models/cafe_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
@@ -145,9 +145,13 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ),
         builder: (_) => _EditFieldSheet(
           title: 'Edit Phone Number',
-          initialValue: widget.profile.phone ?? '',
-          keyboardType: TextInputType.phone,
-          hintText: '+91 98765 43210',
+          // Older entries may hold +91, spaces or an 11-digit typo; the field shows the 10 digits.
+          initialValue: IndianMobile.localDigits(widget.profile.phone ?? ''),
+          keyboardType: TextInputType.number,
+          inputFormatters: IndianMobile.inputFormatters,
+          prefixText: IndianMobile.prefix,
+          hintText: '98765 43210',
+          validator: IndianMobile.validateContact,
           onSave: (value) async {
             try {
               await ref.read(apiServiceProvider).updateProfile(phone: value);
@@ -421,46 +425,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     );
   }
 
-  Widget _darkButton(IconData icon, {required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
-        ),
-        child: Icon(icon, color: Colors.white, size: 20),
-      ),
-    );
-  }
-
-  Widget _planBadge(String plan) {
-    final isPro = plan == 'pro';
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      decoration: BoxDecoration(
-        color: isPro ? AppTheme.amber : AppTheme.brown,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brown.withValues(alpha: 0.4),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(isPro ? '⭐' : '👑', style: const TextStyle(fontSize: 15)),
-        const SizedBox(width: 7),
-        Text(isPro ? 'Pro Plan' : 'Free Plan',
-            style: AppTheme.sans(14, color: Colors.white, weight: FontWeight.w700)),
-      ]),
-    );
-  }
-
   // ── Details card ─────────────────────────────────────────────────────────
 
   Widget _sectionHeader(IconData icon, String title) {
@@ -478,9 +442,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       Text(title, style: AppTheme.serif(16, color: AppTheme.brownDark)),
     ]);
   }
-
-  Widget _sectionTitle(String title) =>
-      Text(title, style: AppTheme.serif(16, color: AppTheme.brownDark));
 
   Widget _detailsCard(CafeProfile profile) {
     return _card(Column(children: [
@@ -819,6 +780,11 @@ class _EditFieldSheet extends StatefulWidget {
   final int? maxLength;
   final int maxLines;
   final String? hintText;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? prefixText;
+
+  /// Checked before saving; its message shows under the field and nothing is sent.
+  final String? Function(String value)? validator;
 
   const _EditFieldSheet({
     required this.title,
@@ -828,6 +794,9 @@ class _EditFieldSheet extends StatefulWidget {
     this.maxLength,
     this.maxLines = 1,
     this.hintText,
+    this.inputFormatters,
+    this.prefixText,
+    this.validator,
   });
 
   @override
@@ -837,6 +806,7 @@ class _EditFieldSheet extends StatefulWidget {
 class _EditFieldSheetState extends State<_EditFieldSheet> {
   late final TextEditingController _ctrl;
   bool _saving = false;
+  String? _error;
 
   @override
   void initState() {
@@ -856,7 +826,15 @@ class _EditFieldSheetState extends State<_EditFieldSheet> {
       Navigator.pop(context);
       return;
     }
-    setState(() => _saving = true);
+    final error = widget.validator?.call(value);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    setState(() {
+      _error = null;
+      _saving = true;
+    });
     try {
       await widget.onSave(value);
       if (mounted) Navigator.pop(context);
@@ -893,13 +871,20 @@ class _EditFieldSheetState extends State<_EditFieldSheet> {
             controller: _ctrl,
             autofocus: true,
             keyboardType: widget.keyboardType,
+            inputFormatters: widget.inputFormatters,
             maxLength: widget.maxLength,
             maxLines: widget.maxLines,
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
             style: AppTheme.sans(15, color: AppTheme.brownDark),
             decoration: InputDecoration(
               filled: true,
               fillColor: AppTheme.creamShade,
               hintText: widget.hintText,
+              errorText: _error,
+              prefixText: widget.prefixText,
+              prefixStyle: AppTheme.sans(15, weight: FontWeight.w700, color: AppTheme.brown),
               hintStyle: AppTheme.sans(14,
                   color: AppTheme.brownDark.withValues(alpha: 0.35)),
               counterStyle: AppTheme.sans(11,

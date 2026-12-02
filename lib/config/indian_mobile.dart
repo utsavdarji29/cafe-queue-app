@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 
-/// Guest phone numbers are Indian mobile numbers: 10 digits starting with 6–9, with +91 in front.
-/// Same rule as the server, which saves them as "+91XXXXXXXXXX".
+/// Indian phone numbers: 10 digits with +91 in front. Guests and new owners need a mobile (6–9 first);
+/// a cafe contact phone may also be a landline with its area code.
+/// Same rules as the server.
 class IndianMobile {
   IndianMobile._();
 
@@ -29,6 +30,24 @@ class IndianMobile {
     final digits = (value ?? '').trim();
     if (digits.isEmpty) return 'Phone number is required';
     if (!_valid.hasMatch(digits)) return 'Enter a valid 10-digit mobile number';
+    return null;
+  }
+
+  /// Sign-in and password reset: any registered 10-digit number (older accounts may not start with 6–9).
+  static String? validateAccount(String? value) {
+    final digits = (value ?? '').trim();
+    if (digits.isEmpty) return 'Enter your phone number';
+    if (digits.length != length) return 'Enter your 10-digit phone number';
+    return null;
+  }
+
+  static final RegExp _validContact = RegExp(r'^[1-9]\d{9}$');
+
+  /// The cafe's contact phone: optional; a 10-digit mobile, or a landline with its area code.
+  static String? validateContact(String? value) {
+    final digits = (value ?? '').trim();
+    if (digits.isEmpty) return null;
+    if (!_validContact.hasMatch(digits)) return 'Enter a valid 10-digit phone number';
     return null;
   }
 }
