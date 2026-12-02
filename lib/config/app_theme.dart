@@ -97,7 +97,10 @@ class AppTheme {
 
   // ── Theme ──────────────────────────────────────────────────────────────────
 
-  static ThemeData get theme {
+  /// Built once (about 20 font styles); after editing the theme, hot restart instead of hot reload.
+  static final ThemeData theme = _buildTheme();
+
+  static ThemeData _buildTheme() {
     // Manrope as the global default font — every widget that does not
     // explicitly set a fontFamily inherits this automatically.
     final base = ThemeData(

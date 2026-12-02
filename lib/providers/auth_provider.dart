@@ -27,10 +27,10 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
 
   Future<AuthState> _checkAuth() async {
     final storage = ref.read(storageServiceProvider);
-    final token    = await storage.getToken();
+    // Read together: each secure-storage read is a separate platform call.
+    final (token, cafeName, cafeId) =
+        await (storage.getToken(), storage.getCafeName(), storage.getCafeId()).wait;
     if (token == null) return const AuthState.unauthenticated();
-    final cafeName = await storage.getCafeName();
-    final cafeId   = await storage.getCafeId();
     return AuthState(status: AuthStatus.authenticated, cafeName: cafeName, cafeId: cafeId);
   }
 

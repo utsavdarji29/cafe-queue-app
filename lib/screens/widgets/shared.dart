@@ -18,8 +18,9 @@ class BottomNav extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final logoUrl  = ref.watch(profileProvider).valueOrNull?.logoUrl;
-    final cafeName = ref.watch(authProvider).valueOrNull?.cafeName ?? '';
+    // Only the two values the bar shows, so other profile or login changes do not redraw it.
+    final logoUrl  = ref.watch(profileProvider.select((p) => p.valueOrNull?.logoUrl));
+    final cafeName = ref.watch(authProvider.select((a) => a.valueOrNull?.cafeName)) ?? '';
 
     const routes = ['/dashboard', '/queue', '/qr-code', '/profile'];
     final items = <(Widget, Widget, String)>[

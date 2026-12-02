@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
+import '../screens/widgets/live_refresh.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -18,11 +19,17 @@ import '../screens/profile/profile_screen.dart';
 import '../screens/profile/change_password_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authAsync = ref.watch(authProvider);
+  // One router for the whole session: a login or logout re-runs the redirect instead of building a
+  // new router (which rebuilt every open screen).
+  final authChanges = ValueNotifier<int>(0);
+  ref.listen(authProvider, (_, _) => authChanges.value++);
 
-  return GoRouter(
+  final router = GoRouter(
     initialLocation: '/splash',
+    refreshListenable: authChanges,
+    observers: [appRouteObserver],
     redirect: (context, state) {
+      final authAsync = ref.read(authProvider);
       if (authAsync.isLoading) return '/splash';
 
       final authState  = authAsync.valueOrNull;
@@ -63,6 +70,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       body: Center(child: Text('Page not found: ${state.uri}')),
     ),
   );
+  ref.onDispose(() {
+    router.dispose();
+    authChanges.dispose();
+  });
+  return router;
 });
 
 /// A bottom-menu tab page with no slide animation, so switching tabs never shows a gap at the edge.
