@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +15,12 @@ import '../../providers/queue_provider.dart';
 // ─── Bottom Navigation ────────────────────────────────────────────────────────
 
 class BottomNav extends ConsumerWidget {
+  /// Height of the bar above the system navigation area (toasts float just above it).
+  static const double height = 80;
+
+  /// Pages that show this bar, so a toast knows to sit above it.
+  static const tabRoutes = {'/dashboard', '/queue', '/qr-code', '/profile'};
+
   final int currentIndex;
   const BottomNav({super.key, required this.currentIndex});
 
@@ -40,7 +48,7 @@ class BottomNav extends ConsumerWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 80,
+          height: BottomNav.height,
           child: Row(children: [
             for (var i = 0; i < items.length; i++)
               Expanded(
@@ -243,42 +251,75 @@ class _NavProfileAvatar extends StatelessWidget {
   }
 }
 
-// ─── App Snack Bar (top overlay toast) ───────────────────────────────────────
+// ─── App Snack Bar (bottom toast) ─────────────────────────────────────────────
 
+/// The app's one toast: a short message that floats at the bottom of every screen.
+///
+/// - Sits just above the bottom menu on the tab screens, at the bottom elsewhere, and above the
+///   keyboard while it is open (same place as the Undo bar).
+/// - Shown above sheets and dialogs too, so a message from an open sheet is never hidden.
+/// - A small dark pill with a coloured icon (green ✓ done, red ! problem, caramel i info).
+/// - One at a time: a new message replaces the current one. Tap or swipe it away to close early.
 class AppSnackBar {
+  AppSnackBar._();
+
   static OverlayEntry? _current;
+  static GoRouter? _router;
+  static const Duration _visibleFor = Duration(milliseconds: 3200);
+
+  /// Set once by the app router: toasts then draw on the app's top layer and know the current page,
+  /// whatever context they are called with (even one above the navigator or already closed).
+  static void attachRouter(GoRouter router) => _router = router;
 
   static void success(BuildContext context, String message) =>
-      _show(context, message, AppTheme.success, Icons.check_circle_rounded);
+      _show(context, message, const Color(0xFF7BD49B), Icons.check_circle_rounded);
 
   static void error(BuildContext context, String message) =>
-      _show(context, message, AppTheme.error, Icons.error_rounded);
+      _show(context, message, const Color(0xFFFF8A80), Icons.error_rounded);
 
   static void info(BuildContext context, String message) =>
-      _show(context, message, AppTheme.brown, Icons.info_rounded);
+      _show(context, message, AppTheme.amber, Icons.info_rounded);
+
+  /// Closes the current toast at once (for example when the Undo bar takes its place).
+  static void dismiss() {
+    final entry = _current;
+    _current = null;
+    if (entry != null && entry.mounted) entry.remove();
+  }
 
   static void _show(BuildContext context, String message, Color color, IconData icon) {
-    _current?.remove();
-    _current = null;
+    dismiss();
+    final router = _router;
+    final overlay = router?.routerDelegate.navigatorKey.currentState?.overlay ??
+        (context.mounted ? Overlay.maybeOf(context, rootOverlay: true) : null);
+    if (overlay == null) return;
+    // Read now: the calling screen may close right after (e.g. "Customer added" then back).
+    // The top-most page (a pushed page such as Settings reports its own path, not the tab under it).
+    final path = router?.routerDelegate.currentConfiguration.lastOrNull?.matchedLocation;
+    final aboveBottomNav = BottomNav.tabRoutes.contains(path);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!context.mounted) return;
-      final overlay = Overlay.of(context, rootOverlay: true);
-      late OverlayEntry entry;
-      entry = OverlayEntry(
-        builder: (_) => _ToastWidget(
-          message: message,
-          color: color,
-          icon: icon,
-          onDismiss: () {
-            if (entry.mounted) entry.remove();
-            if (_current == entry) _current = null;
-          },
-        ),
-      );
-      _current = entry;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (_) => _ToastWidget(
+        message: message,
+        color: color,
+        icon: icon,
+        aboveBottomNav: aboveBottomNav,
+        onDismiss: () {
+          if (entry.mounted) entry.remove();
+          if (identical(_current, entry)) _current = null;
+        },
+      ),
+    );
+    _current = entry;
+    // Called from a build (rare): insert after the frame, when the overlay may change.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (identical(_current, entry) && overlay.mounted) overlay.insert(entry);
+      });
+    } else {
       overlay.insert(entry);
-    });
+    }
   }
 }
 
@@ -286,12 +327,14 @@ class _ToastWidget extends StatefulWidget {
   final String message;
   final Color color;
   final IconData icon;
+  final bool aboveBottomNav;
   final VoidCallback onDismiss;
 
   const _ToastWidget({
     required this.message,
     required this.color,
     required this.icon,
+    required this.aboveBottomNav,
     required this.onDismiss,
   });
 
@@ -299,88 +342,96 @@ class _ToastWidget extends StatefulWidget {
   State<_ToastWidget> createState() => _ToastWidgetState();
 }
 
-class _ToastWidgetState extends State<_ToastWidget>
-    with SingleTickerProviderStateMixin {
+class _ToastWidgetState extends State<_ToastWidget> with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final Animation<Offset> _slide;
   late final Animation<double> _fade;
+  Timer? _timer;
+  bool _closing = false;
 
   @override
   void initState() {
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 380),
+      duration: const Duration(milliseconds: 260),
+      reverseDuration: const Duration(milliseconds: 180),
     );
-    _slide = Tween<Offset>(
-      begin: const Offset(0, -1),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack));
+    _slide = Tween<Offset>(begin: const Offset(0, 0.6), end: Offset.zero)
+        .animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic));
     _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-
     _ctrl.forward();
-    Future.delayed(const Duration(milliseconds: 3200), _dismiss);
+    _timer = Timer(AppSnackBar._visibleFor, _dismiss);
   }
 
   Future<void> _dismiss() async {
-    if (!mounted) return;
+    if (!mounted || _closing) return;
+    _closing = true;
+    _timer?.cancel();
     await _ctrl.reverse();
     widget.onDismiss();
   }
 
   @override
   void dispose() {
+    _timer?.cancel();
     _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.of(context).padding.top + 12;
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    final bar = media.padding.bottom + (widget.aboveBottomNav ? BottomNav.height : 0);
+    final bottom = (keyboard > bar ? keyboard : bar) + 16;
+
     return Positioned(
-      top: top,
       left: 16,
       right: 16,
+      bottom: bottom,
       child: SlideTransition(
         position: _slide,
         child: FadeTransition(
           opacity: _fade,
-          child: Material(
-            color: Colors.transparent,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: widget.color,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.color.withValues(alpha: 0.35),
-                    blurRadius: 20,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Icon(widget.icon, color: Colors.white, size: 22),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      widget.message,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        decoration: TextDecoration.none,
+          child: Dismissible(
+            key: const ValueKey('app-toast'),
+            direction: DismissDirection.horizontal,
+            onDismissed: (_) => widget.onDismiss(),
+            // A compact pill, only as wide as its text (up to 420), centred like a phone toast.
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Semantics(
+                  liveRegion: true,
+                  button: true,
+                  hint: 'Tap to close',
+                  child: GestureDetector(
+                    onTap: _dismiss,
+                    child: Material(
+                      color: AppTheme.brownDark.withValues(alpha: 0.94),
+                      elevation: 4,
+                      shadowColor: Colors.black.withValues(alpha: 0.3),
+                      // Fully round on one line, still neat when a long message wraps to two.
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 18, 10),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(widget.icon, color: widget.color, size: 18),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              widget.message,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.sans(13.5, weight: FontWeight.w600, color: Colors.white),
+                            ),
+                          ),
+                        ]),
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    onTap: _dismiss,
-                    child: const Icon(Icons.close_rounded,
-                        color: Colors.white70, size: 18),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

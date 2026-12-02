@@ -27,29 +27,25 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
   final _cardKey = GlobalKey();
   String? _activeAction; // 'download' | 'share' | null
 
-  // Feedback shown right at the buttons (not a toast at the top, which was easy to miss).
-  static const Duration _feedbackDuration = Duration(milliseconds: 2500);
-  String? _doneAction;       // 'download' | 'copy' — that button shows ✓ Saved / ✓ Copied
-  String? _feedbackMessage;  // one line under the buttons
-  bool _feedbackIsError = false;
-  Timer? _feedbackTimer;
+  // The tapped button turns green for a moment (✓ Saved / ✓ Copied); the message is the app's
+  // usual toast at the bottom, the same as on every other screen.
+  static const Duration _doneDuration = Duration(milliseconds: 2500);
+  String? _doneAction; // 'download' | 'copy'
+  Timer? _doneTimer;
 
   @override
   void dispose() {
-    _feedbackTimer?.cancel();
+    _doneTimer?.cancel();
     super.dispose();
   }
 
-  /// Shows [message] under the buttons for a moment; on success [doneAction] also turns that button green.
+  /// Shows [message] as a toast; on success [doneAction] also turns that button green for a moment.
   void _showFeedback(String message, {String? doneAction, bool isError = false}) {
-    _feedbackTimer?.cancel();
-    setState(() {
-      _doneAction = doneAction;
-      _feedbackMessage = message;
-      _feedbackIsError = isError;
-    });
-    _feedbackTimer = Timer(_feedbackDuration, () {
-      if (mounted) setState(() { _doneAction = null; _feedbackMessage = null; });
+    isError ? AppSnackBar.error(context, message) : AppSnackBar.success(context, message);
+    _doneTimer?.cancel();
+    setState(() => _doneAction = doneAction);
+    _doneTimer = Timer(_doneDuration, () {
+      if (mounted) setState(() => _doneAction = null);
     });
   }
 
@@ -213,22 +209,7 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
           ),
         ]),
 
-        // ── What just happened, right under the buttons ─────────────────────
-        // Space is kept so the screen does not jump when the message appears.
         const SizedBox(height: 12),
-        SizedBox(
-          height: 40,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 200),
-            child: _feedbackMessage == null
-                ? const SizedBox.shrink()
-                : _ActionFeedback(
-                    key: ValueKey('$_feedbackMessage$_feedbackIsError'),
-                    message: _feedbackMessage!,
-                    isError: _feedbackIsError,
-                  ),
-          ),
-        ),
 
         // ── Queue disabled notice ───────────────────────────────────────────
         if (!queueEnabled) ...[
@@ -528,39 +509,3 @@ class _ActionBtn extends StatelessWidget {
   }
 }
 
-/// One line under the action buttons saying what just happened (green) or what went wrong (red).
-class _ActionFeedback extends StatelessWidget {
-  final String message;
-  final bool isError;
-
-  const _ActionFeedback({super.key, required this.message, required this.isError});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = isError ? AppTheme.error : AppTheme.success;
-
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(children: [
-          Icon(isError ? Icons.error_rounded : Icons.check_circle_rounded, size: 18, color: color),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-}

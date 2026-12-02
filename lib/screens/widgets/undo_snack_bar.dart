@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../config/app_theme.dart';
+import 'shared.dart';
 
 /// Large "#5 called · Message to guest in 8s · UNDO" bar after Call, Cancel or No-show in the queue
 /// list, so a mistaken tap can be fixed in one tap.
@@ -28,6 +29,8 @@ class UndoSnackBar {
     Duration? visibleFor,
     int? messageHoldSeconds,
   }) {
+    // The bar takes the toast's place at the bottom, so the two never overlap.
+    AppSnackBar.dismiss();
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
@@ -53,11 +56,11 @@ class UndoSnackBar {
               messenger.hideCurrentSnackBar();
               try {
                 await onUndo();
-                messenger.showSnackBar(_buildNote(messageHoldSeconds != null
-                    ? 'Undone. The guest is back in the same place and gets no message.'
-                    : 'Done. The guest is back in the same place.'));
+                AppSnackBar.success(messenger.context, messageHoldSeconds != null
+                    ? 'Undone. Guest is back, no message sent.'
+                    : 'Undone. Guest is back in place.');
               } catch (_) {
-                messenger.showSnackBar(_buildNote('This guest was already updated.'));
+                AppSnackBar.info(messenger.context, 'This guest was already updated.');
               }
             },
             style: ElevatedButton.styleFrom(
@@ -71,13 +74,6 @@ class UndoSnackBar {
         ]),
       ));
   }
-
-  /// Short follow-up note after an undo.
-  static SnackBar _buildNote(String text) => SnackBar(
-        content: Text(text),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 3),
-      );
 }
 
 /// Second line of the bar: a live countdown to the guest's message, or "Was this a mistake?".

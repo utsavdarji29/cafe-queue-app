@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../models/owner_notification.dart';
 import '../../providers/owner_notifications_provider.dart';
 import '../../providers/providers.dart';
+import '../widgets/shared.dart';
 import 'widgets/notification_detail_sheet.dart';
 import 'widgets/notification_section.dart';
 import 'widgets/notification_skeleton.dart';
@@ -101,7 +102,7 @@ class _OwnerNotificationsScreenState
     } catch (_) {
       if (!mounted) return;
       setState(() => _readIds.remove(item.id));
-      _showMessage('Could not mark this update as read.');
+      AppSnackBar.error(context, 'Could not mark this update as read.');
     }
   }
 
@@ -116,11 +117,11 @@ class _OwnerNotificationsScreenState
       await ref.read(apiServiceProvider).markAllOwnerNotificationsRead();
       if (!mounted) return;
       ref.invalidate(ownerUnreadCountProvider);
-      _showMessage('All caught up. Every update is marked as read.');
+      AppSnackBar.success(context, 'All caught up. Every update is marked as read.');
     } catch (_) {
       if (!mounted) return;
       setState(() => _readAllUpToId = previous);
-      _showMessage('Could not mark all updates as read.');
+      AppSnackBar.error(context, 'Could not mark all updates as read.');
     }
   }
 
@@ -128,15 +129,6 @@ class _OwnerNotificationsScreenState
   void _openNotification(OwnerNotification item) {
     _markRead(item);
     showNotificationDetailSheet(context, item);
-  }
-
-  /// Shows a short floating message.
-  void _showMessage(String text) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(backgroundColor: AppTheme.brownDark, content: Text(text)),
-      );
   }
 
   /// Combines every requested page into one list plus its loading state.

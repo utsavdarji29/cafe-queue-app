@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/auth_provider.dart';
 import '../screens/widgets/live_refresh.dart';
+import '../screens/widgets/shared.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -70,6 +71,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       body: Center(child: Text('Page not found: ${state.uri}')),
     ),
   );
+  AppSnackBar.attachRouter(router);
   ref.onDispose(() {
     router.dispose();
     authChanges.dispose();
