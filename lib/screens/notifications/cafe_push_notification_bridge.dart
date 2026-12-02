@@ -9,7 +9,7 @@ import '../../providers/account_status_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/cafe_push_notification_provider.dart';
 import '../../providers/owner_notifications_provider.dart';
-import '../../providers/providers.dart';
+import '../../providers/queue_provider.dart';
 import '../../services/cafe_push_notification_service.dart';
 import 'widgets/in_app_notification_banner.dart';
 
@@ -83,12 +83,10 @@ class _CafePushNotificationBridgeState
     unawaited(_refreshAccount());
   }
 
+  /// Re-reads the dashboard: the API interceptor picks up suspension or an expired login, and the
+  /// Dashboard tab shows the fresh numbers. Errors are ignored there (the interceptor handles them).
   Future<void> _refreshAccount() async {
-    try {
-      await ref.read(apiServiceProvider).getDashboard();
-    } catch (_) {
-      // The API interceptor already handles suspension and expired login.
-    }
+    await ref.read(dashboardProvider.notifier).silentRefresh();
   }
 
   void _handleTap(RemoteMessage message) {

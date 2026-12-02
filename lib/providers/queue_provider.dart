@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/dashboard_stats.dart';
 import '../models/queue_action_result.dart';
 import '../models/queue_entry.dart';
 import 'providers.dart';
@@ -67,6 +68,7 @@ class QueueNotifier extends AsyncNotifier<List<QueueEntry>> {
   Future<QueueEntry> updateCustomer(int id, {required String phone, required int partySize, String? customerName}) async {
     final entry = await ref.read(apiServiceProvider).updateCustomer(id, phone: phone, partySize: partySize, customerName: customerName);
     await refresh();
+    _refreshDashboard(); // the Next Up card shows the name and party size
     return entry;
   }
 
@@ -87,9 +89,26 @@ class QueueNotifier extends AsyncNotifier<List<QueueEntry>> {
 
 final queueProvider = AsyncNotifierProvider<QueueNotifier, List<QueueEntry>>(QueueNotifier.new);
 
-final dashboardProvider = FutureProvider((ref) {
-  return ref.watch(apiServiceProvider).getDashboard();
-});
+/// How often the Dashboard and Queue tabs re-check the server while they are on screen, so guests
+/// who join, leave or are changed from another phone or the QR page show up without a manual refresh.
+const Duration liveRefreshInterval = Duration(seconds: 5);
+
+class DashboardNotifier extends AsyncNotifier<DashboardStats> {
+  @override
+  Future<DashboardStats> build() => ref.watch(apiServiceProvider).getDashboard();
+
+  /// Reloads in the background without a loading state; a brief network hiccup keeps the last numbers.
+  Future<void> silentRefresh() async {
+    try {
+      final stats = await ref.read(apiServiceProvider).getDashboard();
+      state = AsyncValue.data(stats);
+    } catch (_) {
+      // keep showing the last known numbers
+    }
+  }
+}
+
+final dashboardProvider = AsyncNotifierProvider<DashboardNotifier, DashboardStats>(DashboardNotifier.new);
 
 final settingsProvider = FutureProvider.autoDispose((ref) {
   return ref.watch(apiServiceProvider).getSettings();

@@ -18,7 +18,7 @@ class TodayQueueScreen extends ConsumerStatefulWidget {
   ConsumerState<TodayQueueScreen> createState() => _TodayQueueScreenState();
 }
 
-class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> {
+class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> with WidgetsBindingObserver {
   String _filter = 'active';
   String _search = '';
   final _searchCtrl = TextEditingController();
@@ -38,13 +38,37 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> {
   @override
   void initState() {
     super.initState();
-    _pollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+    WidgetsBinding.instance.addObserver(this);
+    // The list is kept between tabs, so fetch a fresh one as soon as the tab opens.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshNow());
+    _startPolling();
+  }
+
+  /// Stops checking while the app is in the background and catches up the moment it is back.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshNow();
+      _startPolling();
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _pollTimer?.cancel();
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(liveRefreshInterval, (_) => _refreshNow());
+  }
+
+  void _refreshNow() {
+    if (mounted && ref.read(queueProvider).hasValue) {
       ref.read(queueProvider.notifier).silentRefresh();
-    });
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     _retryTimer?.cancel();
     _searchCtrl.dispose();
