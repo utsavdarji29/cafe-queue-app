@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/queue_provider.dart';
 import '../widgets/shared.dart';
 
 // ─── Coffee Bean Logo — Draw-on Animation ────────────────────────────────────
@@ -19,7 +20,7 @@ import '../widgets/shared.dart';
 // Phase 6 1850ms → 2150ms Soft amber glow pulse
 // Phase 7 1950ms → 2400ms "Cafe Queue" wordmark slides up + fades in
 // Phase 8 2200ms → 2500ms Subtitle fades to 0.6
-// Navigate at 3000 ms
+// Navigate when the animation ends (2500 ms) and the saved login is read
 // ─────────────────────────────────────────────────────────────────────────────
 
 class SplashScreen extends ConsumerStatefulWidget {
@@ -168,8 +169,20 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       ),
     );
 
-    _mainCtrl.forward();
-    Future.delayed(const Duration(milliseconds: 3000), _navigate);
+    _navigateWhenReady();
+  }
+
+  /// Leaves as soon as the animation has played and the saved login is read (no fixed extra wait).
+  /// The dashboard starts loading meanwhile, so its numbers are usually ready on arrival.
+  Future<void> _navigateWhenReady() async {
+    // Plays the one-shot animation while the saved login is read.
+    final animation = _mainCtrl.forward().orCancel.catchError((_) {});
+    final auth = await ref.read(authProvider.future).catchError((_) => const AuthState.unauthenticated());
+    if (mounted && auth.status == AuthStatus.authenticated) {
+      ref.read(dashboardProvider);
+    }
+    await animation;
+    _navigate();
   }
 
   void _navigate() {
