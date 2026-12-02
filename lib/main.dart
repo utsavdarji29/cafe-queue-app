@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'config/app_theme.dart';
 import 'config/router.dart';
 import 'screens/account/account_suspension_guard.dart';
@@ -9,6 +10,8 @@ import 'screens/notifications/cafe_push_notification_bridge.dart';
 void main() {
   final binding = WidgetsFlutterBinding.ensureInitialized();
   FlutterNativeSplash.preserve(widgetsBinding: binding);
+  // Manrope ships in assets/fonts; never download it at runtime.
+  GoogleFonts.config.allowRuntimeFetching = false;
   runApp(const ProviderScope(child: CafeQueueApp()));
 }
 

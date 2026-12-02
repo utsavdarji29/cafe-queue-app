@@ -63,6 +63,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    # Manrope is bundled so text draws in the right font on first launch and offline.
+    - assets/fonts/
 
 flutter_launcher_icons:
   android: true
