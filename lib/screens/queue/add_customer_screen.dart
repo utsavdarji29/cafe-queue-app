@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
+import '../../config/indian_mobile.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
@@ -36,7 +37,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
       final result = await api.addCustomer(
         phone:          _phoneCtrl.text.trim(),
         partySize:      _partySize,
-        customerName:   _nameCtrl.text.trim().isEmpty ? null : _nameCtrl.text.trim(),
+        customerName:   _nameCtrl.text.trim(),
         forceDuplicate: force,
       );
 
@@ -165,23 +166,27 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
                     maxLength: 100,
                     decoration: const InputDecoration(
                       counterText: '',
-                      labelText: 'Customer name (optional)',
+                      labelText: 'Customer name',
                       prefixIcon: Icon(Icons.person_outline),
                       hintText: 'e.g. Riya Sharma',
                     ),
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Customer name is required' : null,
                   ),
                   const SizedBox(height: 18),
                   _fieldLabel('Phone number'),
                   const SizedBox(height: 8),
                   TextFormField(
                     controller: _phoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
+                    keyboardType: TextInputType.number,
+                    inputFormatters: IndianMobile.inputFormatters,
+                    decoration: InputDecoration(
                       labelText: 'Phone number',
-                      prefixIcon: Icon(Icons.phone_outlined),
-                      hintText: '+91 98765 43210',
+                      prefixIcon: const Icon(Icons.phone_outlined),
+                      prefixText: IndianMobile.prefix,
+                      prefixStyle: AppTheme.sans(16, weight: FontWeight.w700, color: AppTheme.brown),
+                      hintText: '98765 43210',
                     ),
-                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Phone number is required' : null,
+                    validator: IndianMobile.validate,
                   ),
                   const SizedBox(height: 18),
                   _fieldLabel('Party size'),

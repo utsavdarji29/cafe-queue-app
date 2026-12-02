@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../config/app_theme.dart';
+import '../../../config/indian_mobile.dart';
 import '../../../models/queue_entry.dart';
 import '../../../providers/queue_provider.dart';
 
@@ -34,7 +35,7 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
 
   final _formKey = GlobalKey<FormState>();
   late final _nameCtrl = TextEditingController(text: widget.entry.customerName ?? '');
-  late final _phoneCtrl = TextEditingController(text: widget.entry.phone);
+  late final _phoneCtrl = TextEditingController(text: IndianMobile.localDigits(widget.entry.phone));
   late int _partySize = widget.entry.partySize;
   bool _saving = false;
   String? _phoneError;
@@ -45,14 +46,6 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     super.dispose();
-  }
-
-  /// Phone rule shared with the server: required, 7–20 characters.
-  String? _validatePhone(String? value) {
-    final phone = (value ?? '').trim();
-    if (phone.isEmpty) return 'Phone number is required';
-    if (phone.length < 7 || phone.length > 20) return 'Enter a valid phone number';
-    return null;
   }
 
   /// Saves the changes; a phone already in today's queue is shown under the phone field.
@@ -69,7 +62,7 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
             widget.entry.id,
             phone: _phoneCtrl.text.trim(),
             partySize: _partySize,
-            customerName: name.isEmpty ? null : name,
+            customerName: name,
           );
       if (mounted) Navigator.pop(context, updated);
     } on DioException catch (e) {
@@ -88,7 +81,7 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final phoneChanged = _phoneCtrl.text.trim() != widget.entry.phone;
+    final phoneChanged = _phoneCtrl.text.trim() != IndianMobile.localDigits(widget.entry.phone);
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).viewInsets.bottom + 20),
       child: Form(
@@ -106,16 +99,19 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
             controller: _nameCtrl,
             textCapitalization: TextCapitalization.words,
             maxLength: maxNameLength,
-            decoration: const InputDecoration(labelText: 'Customer name (optional)', prefixIcon: Icon(Icons.person_outline), counterText: ''),
+            validator: (v) => (v == null || v.trim().isEmpty) ? 'Customer name is required' : null,
+            decoration: const InputDecoration(labelText: 'Customer name', prefixIcon: Icon(Icons.person_outline), counterText: ''),
           ),
           const SizedBox(height: 12),
           TextFormField(
             controller: _phoneCtrl,
-            keyboardType: TextInputType.phone,
-            maxLength: 20,
+            keyboardType: TextInputType.number,
+            inputFormatters: IndianMobile.inputFormatters,
             onChanged: (_) => setState(() => _phoneError = null),
-            validator: _validatePhone,
+            validator: IndianMobile.validate,
             decoration: InputDecoration(
+              prefixText: IndianMobile.prefix,
+              prefixStyle: AppTheme.sans(16, weight: FontWeight.w700, color: AppTheme.brown),
               labelText: 'Phone number',
               prefixIcon: const Icon(Icons.phone_outlined),
               counterText: '',
