@@ -355,7 +355,10 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
   Future<void> _editDetails(QueueEntry entry) async {
     final updated = await showEditCustomerSheet(context, entry);
     if (updated == null || !mounted) return;
-    setState(() => _entryFuture = Future.value(updated));
+    // A block body: an arrow returning the Future makes setState throw before the screen redraws.
+    setState(() {
+      _entryFuture = Future.value(updated);
+    });
     AppSnackBar.success(context, 'Details saved for #${updated.queueNumber}.');
   }
 
