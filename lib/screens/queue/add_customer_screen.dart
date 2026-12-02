@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,7 +49,8 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
         return;
       }
 
-      await ref.read(queueProvider.notifier).refresh();
+      // The queue screen shows the new guest as soon as it is back on screen; no need to wait here.
+      unawaited(ref.read(queueProvider.notifier).reload());
       if (!mounted) return;
       AppSnackBar.success(context, 'Customer added to queue');
       context.pop();

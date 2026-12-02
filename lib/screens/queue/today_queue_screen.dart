@@ -8,6 +8,7 @@ import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
 import '../widgets/undo_snack_bar.dart';
 import '../../providers/queue_provider.dart';
+import '../widgets/live_refresh.dart';
 import '../widgets/shared.dart';
 import 'widgets/queue_list_skeleton.dart';
 
@@ -18,12 +19,11 @@ class TodayQueueScreen extends ConsumerStatefulWidget {
   ConsumerState<TodayQueueScreen> createState() => _TodayQueueScreenState();
 }
 
-class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> with WidgetsBindingObserver {
+class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen>
+    with WidgetsBindingObserver, RouteAware, LiveRefresh {
   String _filter = 'active';
   String _search = '';
   final _searchCtrl = TextEditingController();
-  Timer? _pollTimer;
-  Timer? _retryTimer;
 
   static const _filters = [
     ('active',    'Active'),
@@ -35,51 +35,18 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> with Widget
     ('cancelled', 'Cancelled'),
   ];
 
+  /// Re-reads the list in the background; an error view keeps its own retry.
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    // The list is kept between tabs, so fetch a fresh one as soon as the tab opens.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshNow());
-    _startPolling();
-  }
-
-  /// Stops checking while the app is in the background and catches up the moment it is back.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _refreshNow();
-      _startPolling();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      _pollTimer?.cancel();
-    }
-  }
-
-  void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(liveRefreshInterval, (_) => _refreshNow());
-  }
-
-  void _refreshNow() {
-    if (mounted && ref.read(queueProvider).hasValue) {
+  void liveRefresh() {
+    if (ref.read(queueProvider).hasValue) {
       ref.read(queueProvider.notifier).silentRefresh();
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _pollTimer?.cancel();
-    _retryTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
-  }
-
-  void _scheduleRetry() {
-    _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) ref.read(queueProvider.notifier).refresh();
-    });
   }
 
   @override
@@ -117,7 +84,7 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> with Widget
   }
 
   Widget _errorView(Object e) {
-    _scheduleRetry();
+    scheduleRetry(() => ref.read(queueProvider.notifier).refresh());
     final bool isNetwork = e.toString().contains('SocketException') ||
         e.toString().contains('connection') ||
         e.toString().contains('connect');
@@ -135,7 +102,7 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> with Widget
       const SizedBox(height: 16),
       TextButton(
         onPressed: () {
-          _retryTimer?.cancel();
+          cancelRetry();
           ref.read(queueProvider.notifier).refresh();
         },
         child: const Text('Retry Now'),

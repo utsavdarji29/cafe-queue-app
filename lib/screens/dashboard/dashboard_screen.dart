@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +11,7 @@ import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
+import '../widgets/live_refresh.dart';
 import '../widgets/shared.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -21,56 +21,14 @@ class DashboardScreen extends ConsumerStatefulWidget {
   ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends ConsumerState<DashboardScreen> with WidgetsBindingObserver {
-  Timer? _retryTimer;
-  Timer? _liveTimer;
-
+class _DashboardScreenState extends ConsumerState<DashboardScreen>
+    with WidgetsBindingObserver, RouteAware, LiveRefresh {
+  /// Re-reads the numbers in the background; an error view keeps its own retry.
   @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    // The numbers are kept between tabs, so fetch fresh ones as soon as the tab opens.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshNow());
-    _startLiveRefresh();
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _liveTimer?.cancel();
-    _retryTimer?.cancel();
-    super.dispose();
-  }
-
-  /// Stops checking while the app is in the background and catches up the moment it is back.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _refreshNow();
-      _startLiveRefresh();
-    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
-      _liveTimer?.cancel();
-    }
-  }
-
-  void _startLiveRefresh() {
-    _liveTimer?.cancel();
-    _liveTimer = Timer.periodic(liveRefreshInterval, (_) => _refreshNow());
-  }
-
-  void _refreshNow() {
-    if (!mounted) return;
-    // Only when the numbers are showing; an error view keeps its own retry.
+  void liveRefresh() {
     if (ref.read(dashboardProvider).hasValue) {
       ref.read(dashboardProvider.notifier).silentRefresh();
     }
-  }
-
-  void _scheduleRetry() {
-    _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 3), () {
-      if (mounted) ref.invalidate(dashboardProvider);
-    });
   }
 
   String get _greeting {
@@ -492,7 +450,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with WidgetsB
         raw.contains('SocketException') ||
         raw.contains('connect');
 
-    _scheduleRetry();
+    scheduleRetry(() => ref.invalidate(dashboardProvider));
 
     return Center(
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -520,7 +478,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> with WidgetsB
         const SizedBox(height: 16),
         TextButton(
           onPressed: () {
-            _retryTimer?.cancel();
+            cancelRetry();
             ref.invalidate(dashboardProvider);
           },
           child: const Text('Retry Now'),

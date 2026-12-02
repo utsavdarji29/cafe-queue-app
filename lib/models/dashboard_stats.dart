@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'queue_entry.dart';
 
 class DashboardStats {
@@ -45,4 +46,14 @@ class DashboardStats {
   }
 
   int get totalActive => waiting + next + called;
+
+  List<Object?> get _fields => [waiting, next, called, seated, noShow, cancelled, skipped, avgWaitMinutes, nextCustomer];
+
+  /// Same numbers as another snapshot, so a background refresh that changed nothing skips the redraw.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is DashboardStats && listEquals(_fields, other._fields);
+
+  @override
+  int get hashCode => Object.hashAll(_fields);
 }

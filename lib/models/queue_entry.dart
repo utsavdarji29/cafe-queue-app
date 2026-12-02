@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show listEquals;
+
 class QueueEntry {
   final int id;
   final int queueNumber;
@@ -6,7 +8,6 @@ class QueueEntry {
   final String phone;
   final int partySize;
   final String status;
-  final String statusLabel;
   final String source;
   /// Place among waiting guests; 1 gets the big Call button.
   final int position;
@@ -24,7 +25,6 @@ class QueueEntry {
   final bool canUndoCall;
   /// True when a cancelled, skipped or no-show guest can be restored today.
   final bool canRestore;
-  final String trackingToken;
   final DateTime? calledAt;
   final DateTime? seatedAt;
   final DateTime? cancelledAt;
@@ -39,7 +39,6 @@ class QueueEntry {
     required this.phone,
     required this.partySize,
     required this.status,
-    required this.statusLabel,
     required this.source,
     required this.position,
     this.estimatedWaitMinutes,
@@ -50,7 +49,6 @@ class QueueEntry {
     this.canEdit = false,
     this.canUndoCall = false,
     this.canRestore = false,
-    required this.trackingToken,
     this.calledAt,
     this.seatedAt,
     this.cancelledAt,
@@ -62,11 +60,10 @@ class QueueEntry {
     id:                    json['id'] as int,
     queueNumber:           json['queue_number'] as int,
     customerName:          json['customer_name'] as String?,
-    displayName:           json['display_name'] as String? ?? json['phone'] as String? ?? '',
+    displayName:           json['display_name'] as String? ?? json['customer_name'] as String? ?? json['phone'] as String? ?? '',
     phone:                 json['phone'] as String? ?? '',
     partySize:             json['party_size'] as int? ?? 1,
     status:                json['status'] as String? ?? '',
-    statusLabel:           json['status_label'] as String? ?? json['status'] as String? ?? '',
     source:                json['source'] as String? ?? '',
     position:              json['position'] as int? ?? 0,
     estimatedWaitMinutes:  json['estimated_wait_minutes'] as int?,
@@ -77,7 +74,6 @@ class QueueEntry {
     canEdit:               json['can_edit'] as bool? ?? false,
     canUndoCall:           json['can_undo_call'] as bool? ?? false,
     canRestore:            json['can_restore'] as bool? ?? false,
-    trackingToken:         json['tracking_token'] as String? ?? '',
     calledAt:              json['called_at'] != null ? DateTime.parse(json['called_at'] as String).toLocal() : null,
     seatedAt:              json['seated_at'] != null ? DateTime.parse(json['seated_at'] as String).toLocal() : null,
     cancelledAt:           json['cancelled_at'] != null ? DateTime.parse(json['cancelled_at'] as String).toLocal() : null,
@@ -86,4 +82,18 @@ class QueueEntry {
   );
 
   bool get isActive => ['waiting', 'next', 'called'].contains(status);
+
+  List<Object?> get _fields => [
+        id, queueNumber, customerName, displayName, phone, partySize, status, source,
+        position, estimatedWaitMinutes, groupsAhead, etaLow, etaHigh, etaSlower, canEdit, canUndoCall,
+        canRestore, calledAt, seatedAt, cancelledAt, noShowAt, createdAt,
+      ];
+
+  /// Same values as another entry, so a background refresh that changed nothing skips the redraw.
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) || other is QueueEntry && listEquals(_fields, other._fields);
+
+  @override
+  int get hashCode => Object.hashAll(_fields);
 }
