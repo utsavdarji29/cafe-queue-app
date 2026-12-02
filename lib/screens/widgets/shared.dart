@@ -23,7 +23,8 @@ class BottomNav extends ConsumerWidget {
     return NavigationBar(
       selectedIndex: currentIndex,
       backgroundColor: Colors.white,
-      indicatorColor: AppTheme.creamShade,
+      // No pill behind the active tab; its filled icon and bold brown label mark it.
+      indicatorColor: Colors.transparent,
       onDestinationSelected: (i) {
         switch (i) {
           case 0:

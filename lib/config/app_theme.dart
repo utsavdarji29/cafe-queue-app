@@ -26,6 +26,11 @@ class AppTheme {
   /// Backward-compat alias.
   static const Color brownLite = creamShade;
 
+  // ── Layout tokens ──────────────────────────────────────────────────────────
+  /// Minimum height of the big brown header on the Dashboard and Profile tabs (below the status
+  /// bar), so both tabs line up when switching between them. Taller content still fits.
+  static const double tabHeaderMinHeight = 162;
+
   // ── Font family refs ───────────────────────────────────────────────────────
   static String get _manrope => GoogleFonts.manrope().fontFamily!;
 
@@ -235,7 +240,8 @@ class AppTheme {
       // ── Bottom nav ─────────────────────────────────────────────────────────
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor:  Colors.white,
-        indicatorColor:   creamShade,
+        // No pill behind the active tab; its filled icon and bold brown label mark it.
+        indicatorColor:   Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return TextStyle(

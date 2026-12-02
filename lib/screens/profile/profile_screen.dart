@@ -275,118 +275,111 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           ),
           SafeArea(
             bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(24, 20, 24, 36),
+            // Same header height as the Dashboard tab, so switching tabs does not jump.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: AppTheme.tabHeaderMinHeight),
+              child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Title — left aligned
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('Profile',
-                        style: AppTheme.serif(22, color: Colors.white)),
-                  ),
-                  const SizedBox(height: 28),
+                  Text('Profile', style: AppTheme.serif(22, color: Colors.white)),
+                  const SizedBox(height: 16),
 
-                  // Avatar with golden ring + camera button
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Golden gradient ring
-                      Container(
-                        width: 118, height: 118,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFFFFBD5A), Color(0xFFD4870A), Color(0xFFE8C07A)],
-                          ),
-                        ),
-                      ),
-                      // Dark gap between ring and avatar
-                      Container(
-                        width: 110, height: 110,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(0xFF1A0805),
-                        ),
-                      ),
-                      // Avatar
-                      _LogoAvatar(
-                        logoUrl: profile.logoUrl,
-                        name: profile.name,
-                        uploading: _uploading,
-                      ),
-                      // Camera button
-                      if (!_uploading)
-                        Positioned(
-                          bottom: 2, right: 2,
-                          child: GestureDetector(
-                            onTap: _showLogoOptions,
-                            child: Container(
-                              width: 32, height: 32,
-                              decoration: BoxDecoration(
-                                color: AppTheme.amber,
-                                shape: BoxShape.circle,
-                                border: Border.all(color: const Color(0xFF0D0503), width: 2.5),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppTheme.amber.withValues(alpha: 0.55),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ],
-                              ),
-                              child: const Icon(Icons.camera_alt_rounded,
-                                  color: Colors.white, size: 15),
+                  // Compact header: logo on the left, name and badges beside it, so the
+                  // cafe details below start higher on the screen.
+                  Row(children: [
+                    Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: [
+                        // Golden gradient ring
+                        Container(
+                          width: 78, height: 78,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [Color(0xFFEDB66F), Color(0xFFD08A3F), Color(0xFFF2BE7C)],
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-
-                  // Cafe name — centered
-                  Text(
-                    profile.name,
-                    style: AppTheme.serif(26, color: Colors.white),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 10),
-
-                  // Verified pill + plan badge in one row
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-                        ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Container(
-                            width: 15, height: 15,
-                            decoration: const BoxDecoration(
-                              color: AppTheme.amber, shape: BoxShape.circle),
-                            child: const Icon(Icons.check_rounded, color: Colors.white, size: 10),
+                        // Dark gap between ring and avatar
+                        Container(
+                          width: 72, height: 72,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xFF1C110B),
                           ),
-                          const SizedBox(width: 5),
-                          Text('Verified',
-                              style: AppTheme.sans(12,
-                                  color: Colors.white.withValues(alpha: 0.85),
-                                  weight: FontWeight.w500)),
+                        ),
+                        _LogoAvatar(
+                          logoUrl: profile.logoUrl,
+                          name: profile.name,
+                          uploading: _uploading,
+                          size: 66,
+                        ),
+                        // Camera button: change or remove the logo
+                        if (!_uploading)
+                          Positioned(
+                            bottom: -2, right: -2,
+                            child: GestureDetector(
+                              onTap: _showLogoOptions,
+                              child: Container(
+                                width: 28, height: 28,
+                                decoration: BoxDecoration(
+                                  color: AppTheme.amber,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: const Color(0xFF22150E), width: 2.5),
+                                ),
+                                child: const Icon(Icons.camera_alt_rounded,
+                                    color: Colors.white, size: 13),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(
+                          profile.name,
+                          style: AppTheme.serif(22, color: Colors.white, height: 1.15),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 8),
+                        // Verified + plan badges, same height, wrap on narrow screens
+                        Wrap(spacing: 6, runSpacing: 6, children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                            ),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                width: 14, height: 14,
+                                decoration: const BoxDecoration(
+                                  color: AppTheme.amber, shape: BoxShape.circle),
+                                child: const Icon(Icons.check_rounded, color: Colors.white, size: 10),
+                              ),
+                              const SizedBox(width: 5),
+                              Text('Verified',
+                                  style: AppTheme.sans(12,
+                                      color: Colors.white.withValues(alpha: 0.85),
+                                      weight: FontWeight.w600)),
+                            ]),
+                          ),
+                          _heroPlanBadge(profile.plan),
                         ]),
-                      ),
-                      const SizedBox(width: 8),
-                      _heroPlanBadge(profile.plan),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
+                      ]),
+                    ),
+                  ]),
                 ],
               ),
+            ),
             ),
           ),
         ],
@@ -397,7 +390,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   Widget _heroPlanBadge(String plan) {
     final isPro = plan == 'pro';
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         gradient: isPro
             ? const LinearGradient(
@@ -423,11 +416,11 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Text(isPro ? '⭐' : '👑',
-            style: const TextStyle(fontSize: 13)),
-        const SizedBox(width: 6),
+            style: const TextStyle(fontSize: 11)),
+        const SizedBox(width: 5),
         Text(
           isPro ? 'Pro Plan' : 'Free Plan',
-          style: AppTheme.sans(13, color: Colors.white, weight: FontWeight.w600),
+          style: AppTheme.sans(12, color: Colors.white, weight: FontWeight.w600),
         ),
       ]),
     );
@@ -499,11 +492,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       _editableRow(
         icon: Icons.storefront_outlined, iconColor: AppTheme.brown, iconBg: AppTheme.creamShade,
         label: 'Cafe Name', value: profile.name, onEdit: _uploading ? null : _editName,
-      ),
-      _divider(),
-      _readOnlyRow(
-        icon: Icons.link_outlined, iconColor: const Color(0xFF1565C0), iconBg: const Color(0xFFE8F0FE),
-        label: 'Slug', value: profile.slug, mono: true,
       ),
       _divider(),
       _editableRow(
@@ -683,30 +671,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
     );
   }
 
-  Widget _readOnlyRow({
-    required IconData icon, required Color iconColor, required Color iconBg,
-    required String label, required String value, bool mono = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      child: Row(children: [
-        _iconBox(icon, iconColor, iconBg),
-        const SizedBox(width: 12),
-        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label,
-              style: AppTheme.sans(11,
-                  color: AppTheme.brownDark.withValues(alpha: 0.45),
-                  weight: FontWeight.w500)),
-          const SizedBox(height: 2),
-          Text(value,
-              style: mono
-                  ? AppTheme.mono(13, weight: FontWeight.w600, color: AppTheme.brownDark)
-                  : AppTheme.sans(14, color: AppTheme.brownDark, weight: FontWeight.w600)),
-        ])),
-      ]),
-    );
-  }
-
   Widget _iconBox(IconData icon, Color color, Color bg) => Container(
         width: 40, height: 40,
         decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(11)),
@@ -720,16 +684,17 @@ class _LogoAvatar extends StatelessWidget {
   final String? logoUrl;
   final String name;
   final bool uploading;
+  final double size;
 
-  const _LogoAvatar({this.logoUrl, required this.name, required this.uploading});
+  const _LogoAvatar({this.logoUrl, required this.name, required this.uploading, this.size = 104});
 
   Widget _initial() => CircleAvatar(
-        radius: 52,
+        radius: size / 2,
         backgroundColor: AppTheme.brown,
         child: Text(
           name.isNotEmpty ? name[0].toUpperCase() : 'C',
-          style: const TextStyle(
-              color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800),
+          style: TextStyle(
+              color: Colors.white, fontSize: size * 0.37, fontWeight: FontWeight.w800),
         ),
       );
 
@@ -737,17 +702,17 @@ class _LogoAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     if (uploading) {
       return Container(
-        width: 104, height: 104,
+        width: size, height: size,
         decoration: const BoxDecoration(color: AppTheme.creamShade, shape: BoxShape.circle),
-        child: const Center(child: BrandedLoader(size: 40)),
+        child: Center(child: BrandedLoader(size: size * 0.4)),
       );
     }
     if (logoUrl != null) {
       return ClipOval(
         child: Image.network(
           logoUrl!,
-          width: 104,
-          height: 104,
+          width: size,
+          height: size,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => _initial(),
         ),

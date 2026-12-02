@@ -41,9 +41,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/login',           builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/register',        builder: (_, _) => const RegisterScreen()),
       GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
-      GoRoute(path: '/dashboard', builder: (_, _) => const DashboardScreen()),
+      // Bottom-menu tabs switch instantly. The default page animation slides the whole screen
+      // in from the side, which showed a gap beside the top bar while moving between tabs.
+      GoRoute(path: '/dashboard', pageBuilder: (_, state) => _buildTabPage(state, const DashboardScreen())),
       GoRoute(path: '/notifications', builder: (_, _) => const OwnerNotificationsScreen()),
-      GoRoute(path: '/queue',     builder: (_, _) => const TodayQueueScreen()),
+      GoRoute(path: '/queue',     pageBuilder: (_, state) => _buildTabPage(state, const TodayQueueScreen())),
       GoRoute(path: '/queue/add',     builder: (_, _) => const AddCustomerScreen()),
       GoRoute(path: '/queue/history', builder: (_, _) => const QueueHistoryScreen()),
       GoRoute(
@@ -52,9 +54,9 @@ final routerProvider = Provider<GoRouter>((ref) {
           entryId: int.parse(state.pathParameters['id']!),
         ),
       ),
-      GoRoute(path: '/qr-code',         builder: (_, _) => const QrCodeScreen()),
+      GoRoute(path: '/qr-code',         pageBuilder: (_, state) => _buildTabPage(state, const QrCodeScreen())),
       GoRoute(path: '/settings',        builder: (_, _) => const SettingsScreen()),
-      GoRoute(path: '/profile',         builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/profile',         pageBuilder: (_, state) => _buildTabPage(state, const ProfileScreen())),
       GoRoute(path: '/change-password', builder: (_, _) => const ChangePasswordScreen()),
     ],
     errorBuilder: (context, state) => Scaffold(
@@ -62,3 +64,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     ),
   );
 });
+
+/// A bottom-menu tab page with no slide animation, so switching tabs never shows a gap at the edge.
+Page<void> _buildTabPage(GoRouterState state, Widget child) => NoTransitionPage<void>(key: state.pageKey, child: child);

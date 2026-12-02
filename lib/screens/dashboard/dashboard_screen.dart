@@ -12,7 +12,6 @@ import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
-import '../../config/app_config.dart';
 import '../widgets/shared.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -49,7 +48,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final dashAsync  = ref.watch(dashboardProvider);
     final cafeName   = ref.watch(authProvider).valueOrNull?.cafeName ?? 'Dashboard';
-    final logoUrl    = ref.watch(profileProvider).valueOrNull?.logoUrl;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -64,9 +62,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           },
           child: dashAsync.when(
             // The hero is known before the stats arrive, so only the stats show a skeleton.
-            loading: () => _body(null, cafeName, logoUrl),
+            loading: () => _body(null, cafeName),
             error: (e, _) => _errorView(e),
-            data: (stats) => _body(stats, cafeName, logoUrl),
+            data: (stats) => _body(stats, cafeName),
           ),
         ),
         bottomNavigationBar: BottomNav(currentIndex: 0),
@@ -76,7 +74,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   // ── Body ──────────────────────────────────────────────────────────────────
 
-  Widget _body(DashboardStats? stats, String cafeName, String? logoUrl) {
+  Widget _body(DashboardStats? stats, String cafeName) {
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -85,16 +83,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             children: [
               _heroHeader(cafeName),
               Positioned(top: 8, right: 16, child: SafeArea(child: _notificationBell())),
-              Positioned(
-                bottom: -44,
-                right: 20,
-                child: _heroCafeAvatar(cafeName, logoUrl),
-              ),
             ],
           ),
         ),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 62, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
           sliver: SliverList(
             delegate: SliverChildListDelegate(stats == null ? const [DashboardSkeleton()] : [
               _sectionLabel("Today's Activity"),
@@ -161,7 +154,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
       child: SafeArea(
         bottom: false,
-        child: Padding(
+        // Same header height as the Profile tab, so switching tabs does not jump.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: AppTheme.tabHeaderMinHeight),
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,11 +171,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     color: AppTheme.amber, weight: FontWeight.w600),
               ),
               const SizedBox(height: 4),
-              // Cafe name — right padding leaves room for logo avatar
+              // Cafe name — right padding keeps it clear of the notification bell
               Padding(
-                padding: const EdgeInsets.only(right: 100),
+                padding: const EdgeInsets.only(right: 56),
                 child: Text(cafeName,
-                    style: AppTheme.serif(26, color: Colors.white)),
+                    style: AppTheme.serif(26, color: Colors.white),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
               ),
               const SizedBox(height: 10),
               // Date + live badge
@@ -196,52 +194,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _heroCafeAvatar(String cafeName, String? logoUrl) {
-    return Container(
-      width: 90,
-      height: 90,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: Colors.white,
-        border: Border.all(color: Colors.white, width: 3),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brown.withValues(alpha: 0.35),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: ClipOval(
-        child: logoUrl != null
-            ? Image.network(
-                logoUrl.startsWith('http')
-                    ? logoUrl
-                    : '${AppConfig.uploadsBaseUrl}$logoUrl',
-                fit: BoxFit.cover,
-                errorBuilder: (ctx, err, st) => _avatarInitial(cafeName),
-              )
-            : _avatarInitial(cafeName),
-      ),
-    );
-  }
-
-  Widget _avatarInitial(String name) {
-    return Container(
-      color: AppTheme.brownLite,
-      child: Center(
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : 'C',
-          style: AppTheme.serif(32, color: AppTheme.brown),
         ),
       ),
     );
   }
-
 
   Widget _liveBadge() {
     return Container(
@@ -434,7 +390,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget _statCard(String label, int value, IconData icon, Color color,
       Color bgColor) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -447,37 +403,26 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           ),
         ],
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Watermark icon
-          Positioned(
-            bottom: -6,
-            right: -4,
-            child: Icon(icon, size: 68, color: color.withValues(alpha: 0.07)),
+      child: Row(children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(12),
           ),
-          Row(children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$value',
-                  style: AppTheme.mono(26, weight: FontWeight.w800, color: color)),
-              Text(label,
-                  style: AppTheme.sans(11,
-                      color: AppTheme.brownDark.withValues(alpha: 0.5),
-                      weight: FontWeight.w500)),
-            ]),
-          ]),
-        ],
-      ),
+          child: Icon(icon, color: color, size: 22),
+        ),
+        const SizedBox(width: 12),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$value',
+              style: AppTheme.mono(26, weight: FontWeight.w800, color: color)),
+          Text(label,
+              style: AppTheme.sans(11,
+                  color: AppTheme.brownDark.withValues(alpha: 0.5),
+                  weight: FontWeight.w500)),
+        ]),
+      ]),
     );
   }
 

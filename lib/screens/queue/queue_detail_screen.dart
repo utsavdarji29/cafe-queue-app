@@ -140,7 +140,8 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
           ),
         ],
       ),
-      child: Row(children: [
+      // Status sits in the top-right corner, so the card is only as tall as the token badge.
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         // Queue number badge
         Container(
           width: 68,
@@ -171,6 +172,8 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
             StatusChip(status: entry.status, onDark: true),
           ]),
         ),
+        const SizedBox(width: 10),
+        StatusChip(status: entry.status, onDark: true),
       ]),
     );
   }
@@ -363,13 +366,12 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     if (entry.canEdit) {
       items.add(_outlineBtn(
         label: 'Edit Details',
-        icon: Icons.edit_outlined,
         onPressed: () => _editDetails(entry),
       ));
     }
 
     if (entry.status == 'waiting' || entry.status == 'next') {
-      items.add(_solidBtn(
+      items.add(_outlineBtn(
         label: 'Call Customer',
         onPressed: () => _doAction(() async => (await notifier.call(entry.id)).entry),
       ));
@@ -378,13 +380,11 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     if (entry.status == 'called') {
       items.add(_solidBtn(
         label: 'Mark as Seated',
-        icon: Icons.chair_outlined,
         color: AppTheme.success,
         onPressed: () => _doAction(() => notifier.seat(entry.id)),
       ));
       items.add(_solidBtn(
         label: 'No Show',
-        icon: Icons.person_off_outlined,
         color: Colors.orange,
         onPressed: () => _confirmAction(
           title: 'No Show',
@@ -398,7 +398,6 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     if (entry.status != 'called') {
       items.add(_outlineBtn(
         label: 'Skip',
-        icon: Icons.skip_next_outlined,
         onPressed: () => _confirmAction(
           title: 'Skip',
           message: 'Skip ${entry.displayName}?',
@@ -409,7 +408,6 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
 
     items.add(_outlineBtn(
       label: 'Cancel Entry',
-      icon: Icons.cancel_outlined,
       color: AppTheme.error,
       onPressed: () => _confirmAction(
         title: 'Cancel',
@@ -430,27 +428,24 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
 
   Widget _solidBtn({
     required String label,
-    required IconData icon,
     required VoidCallback onPressed,
     Color? color,
   }) {
     return SizedBox(
       width: double.infinity,
       height: 52,
-      child: ElevatedButton.icon(
+      child: ElevatedButton(
         onPressed: onPressed,
-        icon: Icon(icon, size: 18),
-        label: Text(label),
         style: color != null
             ? ElevatedButton.styleFrom(backgroundColor: color)
             : null,
+        child: Text(label),
       ),
     );
   }
 
   Widget _outlineBtn({
     required String label,
-    required IconData icon,
     required VoidCallback onPressed,
     Color? color,
   }) {
@@ -458,11 +453,10 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     return SizedBox(
       width: double.infinity,
       height: 52,
-      child: OutlinedButton.icon(
+      child: OutlinedButton(
         onPressed: onPressed,
-        icon: Icon(icon, size: 18, color: c),
-        label: Text(label, style: TextStyle(color: c)),
         style: OutlinedButton.styleFrom(side: BorderSide(color: c)),
+        child: Text(label, style: TextStyle(color: c)),
       ),
     );
   }

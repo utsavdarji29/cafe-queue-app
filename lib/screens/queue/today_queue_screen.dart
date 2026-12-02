@@ -343,22 +343,17 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Top row: number + name + status chip + chevron
-                      Row(children: [
+                      // Top row: number + name/details + status chip + chevron. The chip and chevron sit
+                      // together on the right, both centred on the row, so they always line up.
+                      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
                         _QueueNumber(number: entry.queueNumber, isActive: entry.isActive),
                         const SizedBox(width: 12),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Row(children: [
-                            Expanded(
-                              child: Text(
-                                entry.displayName,
-                                style: AppTheme.serif(15, weight: FontWeight.w700, color: AppTheme.brownDark),
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            StatusChip(status: entry.status),
-                          ]),
+                          Text(
+                            entry.displayName,
+                            style: AppTheme.serif(15, weight: FontWeight.w700, color: AppTheme.brownDark),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                           const SizedBox(height: 5),
                           Row(children: [
                             const Icon(Icons.people_outline, size: 14, color: Colors.grey),
@@ -378,6 +373,9 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
                             ],
                           ]),
                         ])),
+                        const SizedBox(width: 8),
+                        StatusChip(status: entry.status),
+                        const SizedBox(width: 2),
                         const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
                       ]),
                       // Inline action buttons
