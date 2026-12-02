@@ -198,14 +198,46 @@ class ApiService {
 
   // ── Dashboard ───────────────────────────────────────────────────────────────
 
-  Future<DashboardStats> getDashboard() async {
-    final res = await _dio.get('/dashboard');
-    final json = res.data as Map<String, dynamic>;
-    final payload = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
-        : json;
-    return DashboardStats.fromJson(payload);
+  // ── Polled screens ─────────────────────────────────────────────────────────
+
+  /// Last answer of each polled GET with its ETag, kept per login so another cafe never sees it.
+  final Map<String, ({String? token, String etag, Object value})> _pollCache = {};
+
+  /// GET for screens re-checked every few seconds. Sends back the last ETag; when nothing changed
+  /// the server answers "304 Not Modified" with no body and the same parsed object is returned,
+  /// so there is nothing to download, parse or redraw.
+  Future<T> _getPolled<T extends Object>(String path, T Function(dynamic data) parse) async {
+    final token = await _storage.getToken();
+    final cached = _pollCache[path];
+    final usable = cached != null && cached.token == token ? cached : null;
+    final res = await _dio.get(
+      path,
+      options: Options(
+        headers: {if (usable != null) 'If-None-Match': usable.etag},
+        validateStatus: (status) => status != null && ((status >= 200 && status < 300) || status == 304),
+      ),
+    );
+    if (res.statusCode == 304) {
+      if (usable != null) return usable.value as T;
+      throw DioException(requestOptions: res.requestOptions, response: res, message: 'Unexpected 304 for $path');
+    }
+    final value = parse(res.data);
+    final etag = res.headers.value('etag');
+    if (etag != null) {
+      _pollCache[path] = (token: token, etag: etag, value: value);
+    } else {
+      _pollCache.remove(path);
+    }
+    return value;
   }
+
+  Future<DashboardStats> getDashboard() => _getPolled('/dashboard', (data) {
+        final json = data as Map<String, dynamic>;
+        final payload = json['data'] is Map<String, dynamic>
+            ? json['data'] as Map<String, dynamic>
+            : json;
+        return DashboardStats.fromJson(payload);
+      });
 
   // ── Owner notifications ─────────────────────────────────────────────────────
 
@@ -247,11 +279,10 @@ class ApiService {
     return data.map((e) => QueueEntry.fromJson(e as Map<String, dynamic>)).toList();
   }
 
-  Future<List<QueueEntry>> getTodayQueue() async {
-    final res = await _dio.get('/queue/today');
-    final data = (res.data as Map<String, dynamic>)['data'] as List<dynamic>;
-    return data.map((e) => QueueEntry.fromJson(e as Map<String, dynamic>)).toList();
-  }
+  Future<List<QueueEntry>> getTodayQueue() => _getPolled('/queue/today', (data) {
+        final list = (data as Map<String, dynamic>)['data'] as List<dynamic>;
+        return list.map((e) => QueueEntry.fromJson(e as Map<String, dynamic>)).toList();
+      });
 
   Future<Map<String, dynamic>> addCustomer({
     required String phone,
