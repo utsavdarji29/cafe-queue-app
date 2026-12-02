@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cafe_queue_app/models/cafe_profile.dart';
 import 'package:cafe_queue_app/models/cafe_settings.dart';
 import 'package:cafe_queue_app/models/dashboard_stats.dart';
+import 'package:cafe_queue_app/models/queue_action_result.dart';
 import 'package:cafe_queue_app/models/queue_entry.dart';
 import 'package:cafe_queue_app/providers/auth_provider.dart';
 import 'package:cafe_queue_app/providers/owner_notifications_provider.dart';
@@ -25,7 +26,7 @@ import 'package:google_fonts/google_fonts.dart';
 /// Every load stays pending until the test completes it, so screens stay in their loading state.
 class _PendingApi implements ApiService {
   final entry = Completer<QueueEntry>();
-  final callResult = Completer<QueueEntry>();
+  final callResult = Completer<QueueActionResult>();
 
   @override
   Future<DashboardStats> getDashboard() => Completer<DashboardStats>().future;
@@ -42,7 +43,7 @@ class _PendingApi implements ApiService {
   @override
   Future<QueueEntry> getEntry(int id) => entry.future;
   @override
-  Future<QueueEntry> callCustomer(int id) => callResult.future;
+  Future<QueueActionResult> callCustomer(int id) => callResult.future;
   @override
   Future<int> countUnreadOwnerNotifications() async => 0;
 

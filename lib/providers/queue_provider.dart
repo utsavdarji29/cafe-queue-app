@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../models/queue_action_result.dart';
 import '../models/queue_entry.dart';
 import 'providers.dart';
 
@@ -28,11 +29,11 @@ class QueueNotifier extends AsyncNotifier<List<QueueEntry>> {
 
   void _refreshDashboard() => ref.invalidate(dashboardProvider);
 
-  Future<QueueEntry> call(int id) async {
-    final entry = await ref.read(apiServiceProvider).callCustomer(id);
+  Future<QueueActionResult> call(int id) async {
+    final result = await ref.read(apiServiceProvider).callCustomer(id);
     await refresh();
     _refreshDashboard();
-    return entry;
+    return result;
   }
 
   Future<QueueEntry> seat(int id) async {
@@ -49,18 +50,18 @@ class QueueNotifier extends AsyncNotifier<List<QueueEntry>> {
     return entry;
   }
 
-  Future<QueueEntry> cancel(int id) async {
-    final entry = await ref.read(apiServiceProvider).cancelCustomer(id);
+  Future<QueueActionResult> cancel(int id) async {
+    final result = await ref.read(apiServiceProvider).cancelCustomer(id);
     await refresh();
     _refreshDashboard();
-    return entry;
+    return result;
   }
 
-  Future<QueueEntry> noShow(int id) async {
-    final entry = await ref.read(apiServiceProvider).noShowCustomer(id);
+  Future<QueueActionResult> noShow(int id) async {
+    final result = await ref.read(apiServiceProvider).noShowCustomer(id);
     await refresh();
     _refreshDashboard();
-    return entry;
+    return result;
   }
 
   Future<QueueEntry> updateCustomer(int id, {required String phone, required int partySize, String? customerName}) async {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
+import '../../models/queue_action_result.dart';
 import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
 import '../widgets/undo_snack_bar.dart';
@@ -241,17 +242,26 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
   bool _loading = false;
 
   /// Runs an owner action; with [undoMessage] and [undo] it then offers UNDO for a mistaken tap.
+  /// Call, Cancel and No-show answer with the undo window: the bar stays that long and counts down
+  /// to the guest's message, which the server holds until then.
   Future<void> _run(
-    Future<QueueEntry> Function() action, {
+    Future<Object> Function() action, {
     String? undoMessage,
     Future<QueueEntry> Function()? undo,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _loading = true);
     try {
-      await action();
+      final result = await action();
       if (undoMessage != null && undo != null) {
-        UndoSnackBar.show(messenger, message: undoMessage, onUndo: () => undo());
+        final window = result is QueueActionResult ? result : null;
+        UndoSnackBar.show(
+          messenger,
+          message: undoMessage,
+          onUndo: () => undo(),
+          visibleFor: window?.undoWindow,
+          messageHoldSeconds: window?.messageHoldSeconds,
+        );
       }
     } catch (e) {
       if (!mounted) return;

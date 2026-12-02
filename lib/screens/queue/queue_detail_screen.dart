@@ -371,8 +371,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     if (entry.status == 'waiting' || entry.status == 'next') {
       items.add(_solidBtn(
         label: 'Call Customer',
-        icon: Icons.campaign_outlined,
-        onPressed: () => _doAction(() => notifier.call(entry.id)),
+        onPressed: () => _doAction(() async => (await notifier.call(entry.id)).entry),
       ));
     }
 
@@ -391,7 +390,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
           title: 'No Show',
           message: 'Mark ${entry.displayName} as no-show?',
           color: Colors.orange,
-          onConfirm: () => _doAction(() => notifier.noShow(entry.id)),
+          onConfirm: () => _doAction(() async => (await notifier.noShow(entry.id)).entry),
         ),
       ));
     }
@@ -417,7 +416,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
         message: "Cancel ${entry.displayName}'s entry?",
         color: AppTheme.error,
         // The screen stays open so the "Undo" card is visible if this was a mistake.
-        onConfirm: () => _doAction(() => notifier.cancel(entry.id)),
+        onConfirm: () => _doAction(() async => (await notifier.cancel(entry.id)).entry),
       ),
     ));
 

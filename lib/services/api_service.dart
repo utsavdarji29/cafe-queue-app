@@ -5,6 +5,7 @@ import '../models/cafe_profile.dart';
 import '../models/cafe_settings.dart';
 import '../models/dashboard_stats.dart';
 import '../models/owner_notification.dart';
+import '../models/queue_action_result.dart';
 import '../models/queue_entry.dart';
 import 'storage_service.dart';
 
@@ -286,11 +287,12 @@ class ApiService {
     return QueueEntry.fromJson(res.data as Map<String, dynamic>);
   }
 
-  Future<QueueEntry> callCustomer(int id)   => _patchAction(id, 'call');
-  Future<QueueEntry> seatCustomer(int id)   => _patchAction(id, 'seat');
-  Future<QueueEntry> skipCustomer(int id)   => _patchAction(id, 'skip');
-  Future<QueueEntry> cancelCustomer(int id) => _patchAction(id, 'cancel');
-  Future<QueueEntry> noShowCustomer(int id) => _patchAction(id, 'no-show');
+  /// Call, Cancel and No-show can be undone: the answer says how long, and the guest's message waits that long.
+  Future<QueueActionResult> callCustomer(int id)   => _patchUndoableAction(id, 'call');
+  Future<QueueEntry> seatCustomer(int id)          => _patchAction(id, 'seat');
+  Future<QueueEntry> skipCustomer(int id)          => _patchAction(id, 'skip');
+  Future<QueueActionResult> cancelCustomer(int id) => _patchUndoableAction(id, 'cancel');
+  Future<QueueActionResult> noShowCustomer(int id) => _patchUndoableAction(id, 'no-show');
   /// Undoes a call made by mistake (guest keeps token and place).
   Future<QueueEntry> undoCall(int id)       => _patchAction(id, 'undo-call');
   /// Brings a guest cancelled, skipped or marked no-show by mistake back to the queue.
@@ -299,6 +301,11 @@ class ApiService {
   Future<QueueEntry> _patchAction(int id, String action) async {
     final res = await _dio.patch('/queue/$id/$action');
     return QueueEntry.fromJson((res.data as Map<String, dynamic>)['entry'] as Map<String, dynamic>);
+  }
+
+  Future<QueueActionResult> _patchUndoableAction(int id, String action) async {
+    final res = await _dio.patch('/queue/$id/$action');
+    return QueueActionResult.fromJson(res.data as Map<String, dynamic>);
   }
 
   // ── QR Code ─────────────────────────────────────────────────────────────────
