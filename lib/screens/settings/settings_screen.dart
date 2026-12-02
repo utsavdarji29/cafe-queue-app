@@ -39,7 +39,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   late bool   _smsEnabled;
   late String _notificationChannel;
   late bool   _queueEnabled;
-  bool        _saving = false;
+
+  /// Saves run one after another, so quick taps reach the server in the order they were made.
+  Future<void> _saveQueue = Future.value();
 
   @override
   void initState() {
@@ -50,26 +52,82 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _queueEnabled        = widget.settings.queueEnabled;
   }
 
-  Future<void> _save() async {
-    setState(() => _saving = true);
-    try {
-      await ref.read(apiServiceProvider).updateSettings({
-        'average_minutes_per_party': _avgMinutes,
-        'sms_enabled':               _smsEnabled,
-        'notification_channel':      _notificationChannel,
-        'queue_enabled':             _queueEnabled,
-      });
-      ref.invalidate(settingsProvider);
-      ref.invalidate(qrCodeProvider);
-      if (!mounted) return;
-      AppSnackBar.success(context, 'Settings saved successfully');
-    } catch (e) {
-      if (!mounted) return;
-      AppSnackBar.error(context, 'Failed to save settings. Please try again.');
-    } finally {
-      if (mounted) setState(() => _saving = false);
+  /// Saves one changed setting at once (no Save button). The screen already shows the new value;
+  /// if the server refuses it, [revert] puts the old value back and an error is shown.
+  ///
+  /// The server answers with the saved settings, and the screen is checked against that answer, so
+  /// what is shown is always what was stored. A save keeps going if the screen is closed meanwhile.
+  void _saveChange(String field, Object value, String savedMessage, VoidCallback revert) {
+    final api = ref.read(apiServiceProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
+    _saveQueue = _saveQueue.then((_) async {
+      try {
+        final saved = await api.updateSettings({field: value});
+        // Reopening Settings and the QR screen (can customers join?) read the stored values.
+        container.invalidate(settingsProvider);
+        if (field == 'queue_enabled') container.invalidate(qrCodeProvider);
+        if (!mounted) return;
+        if (_storedValue(saved, field) != value) {
+          setState(() => _applyStored(saved, field));
+          AppSnackBar.error(context, 'This setting was not saved. Please try again.');
+          return;
+        }
+        AppSnackBar.success(context, savedMessage);
+      } catch (_) {
+        if (!mounted) return;
+        setState(revert);
+        AppSnackBar.error(context, 'Could not save. Please try again.');
+      }
+    });
+  }
+
+  static Object _storedValue(CafeSettings saved, String field) => switch (field) {
+        'queue_enabled'             => saved.queueEnabled,
+        'average_minutes_per_party' => saved.averageMinutesPerParty,
+        'sms_enabled'               => saved.smsEnabled,
+        _                           => saved.notificationChannel,
+      };
+
+  void _applyStored(CafeSettings saved, String field) {
+    switch (field) {
+      case 'queue_enabled':
+        _queueEnabled = saved.queueEnabled;
+      case 'average_minutes_per_party':
+        _avgMinutes = saved.averageMinutesPerParty;
+      case 'sms_enabled':
+        _smsEnabled = saved.smsEnabled;
+      default:
+        _notificationChannel = saved.notificationChannel;
     }
   }
+
+  void _setQueueEnabled(bool value) {
+    final old = _queueEnabled;
+    setState(() => _queueEnabled = value);
+    _saveChange('queue_enabled', value, value ? 'Queue turned on' : 'Queue turned off', () => _queueEnabled = old);
+  }
+
+  /// Called when the slider is released, so one drag is one save.
+  void _saveAvgMinutes(int value, int old) {
+    if (value == old) return;
+    _saveChange('average_minutes_per_party', value, 'Avg. time set to $value min', () => _avgMinutes = old);
+  }
+
+  void _setSmsEnabled(bool value) {
+    final old = _smsEnabled;
+    setState(() => _smsEnabled = value);
+    _saveChange('sms_enabled', value, value ? 'Notifications turned on' : 'Notifications turned off', () => _smsEnabled = old);
+  }
+
+  void _setChannel(String value, String label) {
+    final old = _notificationChannel;
+    if (value == old) return;
+    setState(() => _notificationChannel = value);
+    _saveChange('notification_channel', value, 'Notifications will be sent via $label', () => _notificationChannel = old);
+  }
+
+  /// The value before a slider drag, to put back if saving fails.
+  int _avgMinutesAtDragStart = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +141,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               title: const Text('Queue enabled', style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('When off, customers cannot join via QR code'),
               value: _queueEnabled,
-              onChanged: (v) => setState(() => _queueEnabled = v),
+              onChanged: _setQueueEnabled,
               activeThumbColor: AppTheme.brown,
             ),
             const Divider(height: 1),
@@ -106,7 +164,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
                   divisions: 59,
                   activeColor: AppTheme.brown,
                   inactiveColor: AppTheme.brownLite,
+                  onChangeStart: (_) => _avgMinutesAtDragStart = _avgMinutes,
                   onChanged: (v) => setState(() => _avgMinutes = v.round()),
+                  onChangeEnd: (v) => _saveAvgMinutes(v.round(), _avgMinutesAtDragStart),
                 ),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: const [
                   Text('1 min', style: TextStyle(color: Colors.grey, fontSize: 11)),
@@ -124,7 +184,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
               title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w600)),
               subtitle: const Text('Notify customers automatically on status changes'),
               value: _smsEnabled,
-              onChanged: (v) => setState(() => _smsEnabled = v),
+              onChanged: _setSmsEnabled,
               activeThumbColor: AppTheme.brown,
             ),
             if (_smsEnabled) ...[
@@ -162,16 +222,6 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           ),
           const SizedBox(height: 12),
         ],
-        ElevatedButton.icon(
-          onPressed: _saving ? null : _save,
-          icon: _saving
-              ? const SizedBox(
-                  width: 18, height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                )
-              : const Icon(Icons.save_outlined, size: 18),
-          label: const Text('Save Settings'),
-        ),
       ],
     );
   }
@@ -197,7 +247,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   Widget _channelOption(String value, IconData icon, String title, String subtitle) {
     final selected = _notificationChannel == value;
     return InkWell(
-      onTap: () => setState(() => _notificationChannel = value),
+      onTap: () => _setChannel(value, title),
       borderRadius: BorderRadius.circular(10),
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
