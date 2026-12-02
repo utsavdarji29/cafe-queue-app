@@ -195,7 +195,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
           gradient: LinearGradient(
             begin:  Alignment.topCenter,
             end:    Alignment.bottomCenter,
-            colors: [Color(0xFFFFFCF8), AppTheme.cream, Color(0xFFF8F1EA)],
+            colors: [Color(0xFFFFFCF8), AppTheme.cream, Color(0xFFF4E7D8)],
             stops:  [0.0, 0.58, 1.0],
           ),
         ),
@@ -624,7 +624,7 @@ class _OtpBox extends StatelessWidget {
             ? AppTheme.brown
             : digit != null
                 ? AppTheme.brown.withValues(alpha: 0.45)
-                : const Color(0xFFD9C8BC);
+                : const Color(0xFFEAD9C4);
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),

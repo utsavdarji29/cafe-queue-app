@@ -378,9 +378,9 @@ class _InboxHeader extends StatelessWidget {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Color(0xFF4A2E1A),
-                    Color(0xFF6F4E37),
-                    Color(0xFF7B5A3E),
+                    Color(0xFF3A2418),
+                    Color(0xFF985A1C),
+                    Color(0xFF3A2418),
                   ],
                 ),
               ),
@@ -464,7 +464,7 @@ class _InboxFilter extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: const Color(0xFFEADFD4)),
+            border: Border.all(color: const Color(0xFFEAD9C4)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -555,7 +555,7 @@ class _InboxFilter extends StatelessWidget {
                     weight: FontWeight.w700,
                     color: selected
                         ? AppTheme.brownDark
-                        : const Color(0xFF9A6418),
+                        : const Color(0xFF8A5016),
                   ),
                 ),
               ),
@@ -594,7 +594,7 @@ class _InboxEmptyState extends StatelessWidget {
             gradient: const RadialGradient(
               colors: [Colors.white, AppTheme.creamShade],
             ),
-            border: Border.all(color: const Color(0xFFEADFD4)),
+            border: Border.all(color: const Color(0xFFEAD9C4)),
             boxShadow: [
               BoxShadow(
                 color: AppTheme.brown.withValues(alpha: 0.10),

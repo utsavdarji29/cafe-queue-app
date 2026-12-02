@@ -236,17 +236,17 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFFfef3e2),
+              color: const Color(0xFFFDF0DF),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFf5c673)),
+              border: Border.all(color: const Color(0xFFF2BE7C)),
             ),
             child: const Row(children: [
-              Icon(Icons.info_outline, color: Color(0xFF7a4f00), size: 18),
+              Icon(Icons.info_outline, color: Color(0xFF8A5016), size: 18),
               SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Enable the queue in Settings to activate the QR code.',
-                  style: TextStyle(color: Color(0xFF7a4f00), fontSize: 13),
+                  style: TextStyle(color: Color(0xFF8A5016), fontSize: 13),
                 ),
               ),
             ]),
@@ -279,7 +279,7 @@ class _BrandedQrCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.08),
@@ -319,7 +319,7 @@ class _BrandedQrCard extends StatelessWidget {
           // Subtle divider between header and QR
           Container(
             height: 1,
-            color: const Color(0xFFF3EBE4),
+            color: const Color(0xFFF4E7D8),
           ),
 
           // ── Middle: QR code ────────────────────────────────────────────
@@ -367,7 +367,7 @@ class _BrandedQrCard extends StatelessWidget {
           // ── Bottom: tagline ────────────────────────────────────────────
           Container(
             height: 1,
-            color: const Color(0xFFF3EBE4),
+            color: const Color(0xFFF4E7D8),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),

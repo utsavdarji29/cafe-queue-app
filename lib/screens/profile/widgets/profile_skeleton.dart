@@ -21,7 +21,7 @@ class ProfileSkeleton extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF0D0503), Color(0xFF2A1208), Color(0xFF5C3520), Color(0xFF7B5A3E)],
+              colors: [Color(0xFF1C110B), Color(0xFF22150E), Color(0xFF2C1B12), Color(0xFF3A2418)],
               stops: [0.0, 0.25, 0.7, 1.0],
             ),
             borderRadius: BorderRadius.vertical(bottom: Radius.circular(44)),

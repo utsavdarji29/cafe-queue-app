@@ -146,7 +146,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: const Color(0xFFEDE0D4)),
+                  border: Border.all(color: const Color(0xFFEAD9C4)),
                   boxShadow: [
                     BoxShadow(
                       color: AppTheme.brownDark.withValues(alpha: 0.04),
@@ -191,7 +191,7 @@ class _AddCustomerScreenState extends ConsumerState<AddCustomerScreen> {
                     decoration: BoxDecoration(
                       color: AppTheme.creamShade,
                       borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: const Color(0xFFE0D5CC)),
+                      border: Border.all(color: const Color(0xFFEAD9C4)),
                     ),
                     child: Row(children: [
                       _CounterButton(
@@ -266,7 +266,7 @@ class _CounterButton extends StatelessWidget {
       icon: Icon(icon, size: 20),
       style: IconButton.styleFrom(
         foregroundColor: AppTheme.brown,
-        side: const BorderSide(color: Color(0xFFE0D5CC)),
+        side: const BorderSide(color: Color(0xFFEAD9C4)),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );

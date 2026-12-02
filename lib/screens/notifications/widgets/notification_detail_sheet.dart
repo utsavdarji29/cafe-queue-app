@@ -126,7 +126,7 @@ class NotificationDetailSheet extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: AppTheme.cream,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFF0E6DC)),
+                  border: Border.all(color: const Color(0xFFF4E7D8)),
                 ),
                 child: Text(
                   item.message,

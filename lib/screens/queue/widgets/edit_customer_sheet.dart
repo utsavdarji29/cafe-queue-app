@@ -95,7 +95,7 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
         key: _formKey,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Center(
-            child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFE0D5CC), borderRadius: BorderRadius.circular(2))),
+            child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFEAD9C4), borderRadius: BorderRadius.circular(2))),
           ),
           const SizedBox(height: 16),
           Text('Edit details · #${widget.entry.queueNumber}', style: AppTheme.serif(20, weight: FontWeight.w700, color: AppTheme.brownDark)),

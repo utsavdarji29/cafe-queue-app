@@ -130,7 +130,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             colors: [
               Color(0xFFFFFCF8),
               AppTheme.cream,
-              Color(0xFFF8F1EA),
+              Color(0xFFF4E7D8),
             ],
             stops: [0.0, 0.58, 1.0],
           ),
@@ -493,7 +493,7 @@ class _TabSwitcher extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.82),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE9DDD3)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.05),

@@ -43,7 +43,7 @@ class NotificationCategoryStyle {
       icon: Icons.workspace_premium_outlined,
       label: 'Plan',
       color: Color(0xFFB7791F),
-      tint: Color(0xFFFCF1DE),
+      tint: Color(0xFFFDF0DF),
     ),
     OwnerNotificationCategory.account => const NotificationCategoryStyle(
       icon: Icons.storefront_outlined,

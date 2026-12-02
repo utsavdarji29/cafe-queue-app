@@ -110,7 +110,7 @@ class SkeletonCard extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: const Color(0xFFF0E6DC)),
+      border: Border.all(color: const Color(0xFFF4E7D8)),
     ),
     child: child,
   );

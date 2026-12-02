@@ -137,7 +137,7 @@ class _TodayQueueScreenState extends ConsumerState<TodayQueueScreen> {
               backgroundColor: Colors.white,
               selectedColor: AppTheme.brown,
               side: BorderSide(
-                color: selected ? AppTheme.brown : const Color(0xFFDED0C4),
+                color: selected ? AppTheme.brown : const Color(0xFFEAD9C4),
                 width: selected ? 1.5 : 1.0,
               ),
               labelStyle: TextStyle(
@@ -303,11 +303,11 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
   }
 
   Color _accentColor(String status) => switch (status) {
-    'waiting' => const Color(0xFFD4870A),
-    'next'    => const Color(0xFFD4870A),
+    'waiting' => const Color(0xFFD08A3F),
+    'next'    => const Color(0xFFD08A3F),
     'called'  => AppTheme.success,
     'seated'  => const Color(0xFF1565C0),
-    _         => const Color(0xFFCBBFB5),
+    _         => const Color(0xFFCDBBAA),
   };
 
   @override
@@ -320,7 +320,7 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.06),
@@ -381,7 +381,7 @@ class _QueueCardState extends ConsumerState<_QueueCard> {
                       // Inline action buttons
                       if (_showActions(entry)) ...[
                         const SizedBox(height: 12),
-                        Container(height: 1, color: const Color(0xFFF0E8E0)),
+                        Container(height: 1, color: const Color(0xFFF4E7D8)),
                         const SizedBox(height: 10),
                         _actions(entry, notifier),
                       ],

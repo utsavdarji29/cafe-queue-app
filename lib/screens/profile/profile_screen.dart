@@ -242,13 +242,8 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   Widget _hero(CafeProfile profile) {
     return Container(
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF0D0503), Color(0xFF2A1208), Color(0xFF5C3520), Color(0xFF7B5A3E)],
-          stops: [0.0, 0.25, 0.7, 1.0],
-        ),
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(44)),
+        gradient: AppTheme.headerGradient,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
       child: Stack(
         children: [
@@ -394,13 +389,13 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       decoration: BoxDecoration(
         gradient: isPro
             ? const LinearGradient(
-                colors: [Color(0xFFD4870A), Color(0xFFE8A045)])
+                colors: [Color(0xFFD08A3F), Color(0xFFD08A3F)])
             : null,
         color: isPro ? null : Colors.white.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: isPro
-              ? const Color(0xFFFFBD5A)
+              ? const Color(0xFFEDB66F)
               : Colors.white.withValues(alpha: 0.22),
           width: 1,
         ),
@@ -495,7 +490,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       ),
       _divider(),
       _editableRow(
-        icon: Icons.phone_outlined, iconColor: AppTheme.success, iconBg: const Color(0xFFEBF5EB),
+        icon: Icons.phone_outlined, iconColor: AppTheme.success, iconBg: const Color(0xFFE3F1E7),
         label: 'Phone',
         value: (profile.phone?.isNotEmpty == true) ? profile.phone! : 'Add phone number',
         isPlaceholder: profile.phone == null || profile.phone!.isEmpty,
@@ -527,7 +522,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       ),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Divider(height: 1, color: Color(0xFFF3EBE4)),
+        child: Divider(height: 1, color: Color(0xFFF4E7D8)),
       ),
       // Change Password row
       _accountRow(
@@ -538,7 +533,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       ),
       const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Divider(height: 1, color: Color(0xFFF3EBE4)),
+        child: Divider(height: 1, color: Color(0xFFF4E7D8)),
       ),
       // Sign Out row
       InkWell(
@@ -617,7 +612,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
               color: AppTheme.brownDark.withValues(alpha: 0.04),
@@ -631,7 +626,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
 
   Widget _divider() => const Padding(
       padding: EdgeInsets.symmetric(horizontal: 16),
-      child: Divider(height: 1, color: Color(0xFFF3EBE4)));
+      child: Divider(height: 1, color: Color(0xFFF4E7D8)));
 
   Widget _editableRow({
     required IconData icon, required Color iconColor, required Color iconBg,
@@ -665,7 +660,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
             child: const Icon(Icons.edit_outlined, size: 15, color: AppTheme.brown),
           ),
           const SizedBox(width: 4),
-          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFCBBFB5)),
+          const Icon(Icons.chevron_right_rounded, size: 18, color: Color(0xFFCDBBAA)),
         ]),
       ),
     );
@@ -810,7 +805,7 @@ class _LogoOptionsSheet extends StatelessWidget {
     height: 1,
     indent: 64,
     endIndent: 0,
-    color: Color(0xFFF0E8E0),
+    color: Color(0xFFF4E7D8),
   );
 }
 
@@ -911,11 +906,11 @@ class _EditFieldSheetState extends State<_EditFieldSheet> {
                   color: AppTheme.brownDark.withValues(alpha: 0.4)),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFDED0C4)),
+                borderSide: const BorderSide(color: Color(0xFFEAD9C4)),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFDED0C4)),
+                borderSide: const BorderSide(color: Color(0xFFEAD9C4)),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),

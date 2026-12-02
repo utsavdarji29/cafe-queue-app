@@ -233,7 +233,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.05),
@@ -257,12 +257,12 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
               ),
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFEDE0D4)),
+          const Divider(height: 1, color: Color(0xFFEAD9C4)),
           ...List.generate(rows.length, (i) => Column(
             children: [
               rows[i],
               if (i < rows.length - 1)
-                const Divider(height: 1, indent: 60, endIndent: 16, color: Color(0xFFF5EDE4)),
+                const Divider(height: 1, indent: 60, endIndent: 16, color: Color(0xFFF4E7D8)),
             ],
           )),
           const SizedBox(height: 4),
@@ -318,7 +318,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFF4E0),
+        color: const Color(0xFFFDF0DF),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppTheme.amber.withValues(alpha: 0.55)),
       ),

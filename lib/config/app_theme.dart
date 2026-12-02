@@ -14,17 +14,28 @@ import 'package:google_fonts/google_fonts.dart';
 ///   Body text — Manrope                             (AppTheme.sans and the app default)
 ///   Numbers   — Manrope Bold, tabular figures       (AppTheme.mono: tokens, counts, wait times)
 class AppTheme {
-  // ── Color tokens ───────────────────────────────────────────────────────────
-  static const Color cream      = Color(0xFFFAF8F5);
-  static const Color creamShade = Color(0xFFF5EDE6);
-  static const Color brown      = Color(0xFF6F4E37);
-  static const Color brownDark  = Color(0xFF2D2420);
-  static const Color amber      = Color(0xFFE8A045);
-  static const Color success    = Color(0xFF2E7D32);
+  // ── Color tokens (same palette as the Cafe Queue website) ──────────────────
+  // Espresso #22150E · Roast #985A1C · Caramel #D08A3F · Latte #EAD9C4 · Cream #FBF7F1
+  static const Color cream      = Color(0xFFFBF7F1); // Cream — page background
+  static const Color creamShade = Color(0xFFF4E7D8); // light latte — soft panels, icon boxes
+  static const Color latte      = Color(0xFFEAD9C4); // Latte — borders, dividers
+  static const Color brown      = Color(0xFF985A1C); // Roast — buttons, links, active states
+  static const Color brownDark  = Color(0xFF22150E); // Espresso — headings, main text, dark bars
+  static const Color amber      = Color(0xFFD08A3F); // Caramel — highlights, accents
+  static const Color textBody   = Color(0xFF5A4637); // body text
+  static const Color textMuted  = Color(0xFF6E5A4B); // captions, secondary text
+  static const Color success    = Color(0xFF2F7D4F);
   static const Color error      = Color(0xFFC62828);
 
   /// Backward-compat alias.
   static const Color brownLite = creamShade;
+
+  /// Dark espresso header (top bars, Dashboard and Profile headers), as on the website's dark buttons.
+  static const LinearGradient headerGradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF3A2418), Color(0xFF1C110B)],
+  );
 
   // ── Layout tokens ──────────────────────────────────────────────────────────
   /// Minimum height of the big brown header on the Dashboard and Profile tabs (below the status
@@ -118,7 +129,7 @@ class AppTheme {
 
       // ── AppBar ─────────────────────────────────────────────────────────────
       appBarTheme: AppBarTheme(
-        backgroundColor: brown,
+        backgroundColor: brownDark,
         foregroundColor: cream,
         elevation: 0,
         centerTitle: false,

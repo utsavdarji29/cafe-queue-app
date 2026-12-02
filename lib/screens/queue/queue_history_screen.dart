@@ -210,7 +210,7 @@ class _FilterBar extends StatelessWidget {
               backgroundColor: Colors.white,
               selectedColor: AppTheme.brown,
               side: BorderSide(
-                color: isSelected ? AppTheme.brown : const Color(0xFFDED0C4),
+                color: isSelected ? AppTheme.brown : const Color(0xFFEAD9C4),
                 width: isSelected ? 1.5 : 1.0,
               ),
               labelStyle: TextStyle(
@@ -374,7 +374,7 @@ class _HistoryCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.04),

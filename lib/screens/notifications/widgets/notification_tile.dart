@@ -79,7 +79,7 @@ class NotificationTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: isRead
-              ? const Color(0xFFF0E6DC)
+              ? const Color(0xFFF4E7D8)
               : AppTheme.amber.withValues(alpha: 0.35),
         ),
         boxShadow: [
@@ -175,7 +175,7 @@ class NotificationTile extends StatelessWidget {
     alignment: Alignment.centerRight,
     padding: const EdgeInsets.only(right: 22),
     decoration: const BoxDecoration(
-      gradient: LinearGradient(colors: [Color(0xFF8A6448), AppTheme.brown]),
+      gradient: LinearGradient(colors: [Color(0xFFB87534), AppTheme.brown]),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,

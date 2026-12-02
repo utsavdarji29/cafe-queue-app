@@ -145,11 +145,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Container(
       decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF4A2E1A), Color(0xFF6F4E37), Color(0xFF7B5A3E)],
-        ),
+        gradient: AppTheme.headerGradient,
         borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
       child: SafeArea(
@@ -233,7 +229,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF5C3520), Color(0xFF7B5230)],
+          colors: [Color(0xFF2C1B12), Color(0xFF7B5230)],
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
@@ -317,7 +313,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         Text(QueueWaitLabels.buildWaitRange(entry)!,
                             style: AppTheme.mono(11,
                                 weight: FontWeight.w600,
-                                color: const Color(0xFFFFD166))),
+                                color: const Color(0xFFEDB66F))),
                       ],
                     ]),
                   ]),
@@ -367,7 +363,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         Expanded(
           child: _statCard('Next', stats.next,
               Icons.notifications_active_outlined,
-              const Color(0xFFFFAB00), const Color(0xFFFFF8E1)),
+              const Color(0xFFFFAB00), const Color(0xFFFDF0DF)),
         ),
       ]),
       const SizedBox(height: 10),
@@ -375,7 +371,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         Expanded(
           child: _statCard('Called', stats.called,
               Icons.campaign_outlined,
-              AppTheme.success, const Color(0xFFEBF5EB)),
+              AppTheme.success, const Color(0xFFE3F1E7)),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -394,7 +390,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEDE0D4)),
+        border: Border.all(color: const Color(0xFFEAD9C4)),
         boxShadow: [
           BoxShadow(
             color: AppTheme.brownDark.withValues(alpha: 0.04),

@@ -278,7 +278,7 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final (color, label) = switch (status) {
       'waiting' => (const Color(0xFFB85C00), 'Waiting'),
-      'next' => (const Color(0xFFD4870A), 'Next'),
+      'next' => (const Color(0xFFD08A3F), 'Next'),
       'called' => (AppTheme.success, 'Called'),
       'seated' => (const Color(0xFF1565C0), 'Seated'),
       'cancelled' => (const Color(0xFF9E9E9E), 'Cancelled'),
@@ -518,7 +518,7 @@ class BrandedLoadingPanel extends StatelessWidget {
             child: ClipRect(
               child: BackdropFilter(
                 filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-                child: Container(color: const Color(0xD9FAF8F5)),
+                child: Container(color: const Color(0xD9FBF7F1)),
               ),
             ),
           ),

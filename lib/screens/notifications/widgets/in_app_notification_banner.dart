@@ -151,7 +151,7 @@ class _BannerCardState extends State<_BannerCard>
           gradient: const LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xFF3A2416), Color(0xFF5A3D2A)],
+            colors: [Color(0xFF3A2418), Color(0xFF5A3D2A)],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
@@ -175,7 +175,7 @@ class _BannerCardState extends State<_BannerCard>
               ),
               child: const Icon(
                 Icons.local_cafe_rounded,
-                color: Color(0xFF3A2416),
+                color: Color(0xFF3A2418),
                 size: 22,
               ),
             ),

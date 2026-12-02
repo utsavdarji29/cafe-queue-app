@@ -30,7 +30,7 @@ class _QueueCardSkeleton extends StatelessWidget {
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: const Color(0xFFF0E6DC)),
+      border: Border.all(color: const Color(0xFFF4E7D8)),
     ),
     child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
