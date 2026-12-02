@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -26,6 +27,32 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
   final _cardKey = GlobalKey();
   String? _activeAction; // 'download' | 'share' | null
 
+  // Feedback shown right at the buttons (not a toast at the top, which was easy to miss).
+  static const Duration _feedbackDuration = Duration(milliseconds: 2500);
+  String? _doneAction;       // 'download' | 'copy' — that button shows ✓ Saved / ✓ Copied
+  String? _feedbackMessage;  // one line under the buttons
+  bool _feedbackIsError = false;
+  Timer? _feedbackTimer;
+
+  @override
+  void dispose() {
+    _feedbackTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Shows [message] under the buttons for a moment; on success [doneAction] also turns that button green.
+  void _showFeedback(String message, {String? doneAction, bool isError = false}) {
+    _feedbackTimer?.cancel();
+    setState(() {
+      _doneAction = doneAction;
+      _feedbackMessage = message;
+      _feedbackIsError = isError;
+    });
+    _feedbackTimer = Timer(_feedbackDuration, () {
+      if (mounted) setState(() { _doneAction = null; _feedbackMessage = null; });
+    });
+  }
+
   // ── Capture ───────────────────────────────────────────────────────────────
 
   Future<Uint8List?> _captureCard() async {
@@ -47,9 +74,9 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
       if (bytes == null) throw Exception('Could not capture card');
       final fileName = '${cafeName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_qr';
       await Gal.putImageBytes(bytes, name: fileName);
-      if (mounted) AppSnackBar.success(context, 'QR code saved to gallery');
+      if (mounted) _showFeedback('QR code saved to your gallery', doneAction: 'download');
     } catch (e) {
-      if (mounted) AppSnackBar.error(context, 'Failed to save. Try again.');
+      if (mounted) _showFeedback('Could not save the QR code. Check storage permission and try again.', isError: true);
     } finally {
       if (mounted) setState(() => _activeAction = null);
     }
@@ -70,7 +97,7 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
         text: 'Scan to join the queue at $cafeName',
       );
     } catch (e) {
-      if (mounted) AppSnackBar.error(context, 'Failed to share. Try again.');
+      if (mounted) _showFeedback('Could not open sharing. Try again.', isError: true);
     } finally {
       if (mounted) setState(() => _activeAction = null);
     }
@@ -78,7 +105,7 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
 
   Future<void> _copyLink(String qrUrl) async {
     await Clipboard.setData(ClipboardData(text: qrUrl));
-    if (mounted) AppSnackBar.info(context, 'Join link copied to clipboard');
+    if (mounted) _showFeedback('Join link copied. Paste it anywhere to share.', doneAction: 'copy');
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -159,6 +186,8 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
             child: _ActionBtn(
               icon: Icons.download_rounded,
               label: 'Download',
+              doneLabel: 'Saved',
+              done: _doneAction == 'download',
               loading: _activeAction == 'download',
               onTap: queueEnabled && _activeAction == null ? () => _download(cafeName) : null,
             ),
@@ -177,10 +206,29 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
             child: _ActionBtn(
               icon: Icons.copy_rounded,
               label: 'Copy Link',
+              doneLabel: 'Copied',
+              done: _doneAction == 'copy',
               onTap: queueEnabled && _activeAction == null ? () => _copyLink(qrUrl) : null,
             ),
           ),
         ]),
+
+        // ── What just happened, right under the buttons ─────────────────────
+        // Space is kept so the screen does not jump when the message appears.
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 40,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: _feedbackMessage == null
+                ? const SizedBox.shrink()
+                : _ActionFeedback(
+                    key: ValueKey('$_feedbackMessage$_feedbackIsError'),
+                    message: _feedbackMessage!,
+                    isError: _feedbackIsError,
+                  ),
+          ),
+        ),
 
         // ── Queue disabled notice ───────────────────────────────────────────
         if (!queueEnabled) ...[
@@ -397,12 +445,17 @@ class _ActionBtn extends StatelessWidget {
   final String      label;
   final VoidCallback? onTap;
   final bool        loading;
+  /// True for a moment after the action worked: the button turns green and shows [doneLabel].
+  final bool        done;
+  final String?     doneLabel;
 
   const _ActionBtn({
     required this.icon,
     required this.label,
     this.onTap,
     this.loading = false,
+    this.done = false,
+    this.doneLabel,
   });
 
   @override
@@ -414,15 +467,18 @@ class _ActionBtn extends StatelessWidget {
       child: InkWell(
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: done ? AppTheme.success.withValues(alpha: 0.08) : Colors.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: enabled
-                  ? const Color(0xFFD9C8BC)
-                  : const Color(0xFFEEE6E0),
+              color: done
+                  ? AppTheme.success
+                  : enabled
+                      ? const Color(0xFFEAD9C4)
+                      : const Color(0xFFF4E7D8),
             ),
             boxShadow: enabled
                 ? [
@@ -447,24 +503,63 @@ class _ActionBtn extends StatelessWidget {
                       ),
                     )
                   : Icon(
-                      icon,
+                      done ? Icons.check_circle_rounded : icon,
                       size: 22,
-                      color: enabled ? AppTheme.brown : Colors.grey.shade300,
+                      color: done
+                          ? AppTheme.success
+                          : enabled ? AppTheme.brown : Colors.grey.shade300,
                     ),
               const SizedBox(height: 6),
               Text(
-                label,
+                done ? (doneLabel ?? label) : label,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: enabled
-                      ? AppTheme.brownDark
-                      : Colors.grey.shade300,
+                  fontWeight: done ? FontWeight.w800 : FontWeight.w600,
+                  color: done
+                      ? AppTheme.success
+                      : enabled ? AppTheme.brownDark : Colors.grey.shade300,
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One line under the action buttons saying what just happened (green) or what went wrong (red).
+class _ActionFeedback extends StatelessWidget {
+  final String message;
+  final bool isError;
+
+  const _ActionFeedback({super.key, required this.message, required this.isError});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = isError ? AppTheme.error : AppTheme.success;
+
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          Icon(isError ? Icons.error_rounded : Icons.check_circle_rounded, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: color),
+            ),
+          ),
+        ]),
       ),
     );
   }
