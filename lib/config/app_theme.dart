@@ -253,17 +253,16 @@ class AppTheme {
         backgroundColor:  Colors.white,
         // No pill behind the active tab; its filled icon and bold brown label mark it.
         indicatorColor:   Colors.transparent,
+        // GoogleFonts.manrope loads the exact weight; a plain fontFamily only has the regular one.
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return TextStyle(
-              fontFamily: _manrope,
+            return GoogleFonts.manrope(
               fontSize:   11,
               fontWeight: FontWeight.w700,
               color:      brown,
             );
           }
-          return TextStyle(
-            fontFamily: _manrope,
+          return GoogleFonts.manrope(
             fontSize:   11,
             fontWeight: FontWeight.w500,
             color:      brown.withValues(alpha: 0.55),

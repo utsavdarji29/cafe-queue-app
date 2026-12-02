@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -20,45 +21,166 @@ class BottomNav extends ConsumerWidget {
     final logoUrl  = ref.watch(profileProvider).valueOrNull?.logoUrl;
     final cafeName = ref.watch(authProvider).valueOrNull?.cafeName ?? '';
 
-    return NavigationBar(
-      selectedIndex: currentIndex,
-      backgroundColor: Colors.white,
-      // No pill behind the active tab; its filled icon and bold brown label mark it.
-      indicatorColor: Colors.transparent,
-      onDestinationSelected: (i) {
-        switch (i) {
-          case 0:
-            context.go('/dashboard');
-          case 1:
-            context.go('/queue');
-          case 2:
-            context.go('/qr-code');
-          case 3:
-            context.go('/profile');
-        }
-      },
-      destinations: [
-        const NavigationDestination(
-          icon: Icon(Icons.dashboard_outlined),
-          selectedIcon: Icon(Icons.dashboard_rounded),
-          label: 'Dashboard',
+    const routes = ['/dashboard', '/queue', '/qr-code', '/profile'];
+    final items = <(Widget, Widget, String)>[
+      (const Icon(Icons.dashboard_outlined), const Icon(Icons.dashboard_rounded), 'Dashboard'),
+      (const Icon(Icons.list_alt_outlined), const Icon(Icons.list_alt_rounded), 'Queue'),
+      (const Icon(Icons.qr_code_outlined), const Icon(Icons.qr_code_rounded), 'QR Code'),
+      (
+        _NavProfileAvatar(logoUrl: logoUrl, cafeName: cafeName, selected: false),
+        _NavProfileAvatar(logoUrl: logoUrl, cafeName: cafeName, selected: true),
+        'Profile',
+      ),
+    ];
+
+    // No pill behind the active tab; its filled icon and bold brown label mark it.
+    return Material(
+      color: Colors.white,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 80,
+          child: Row(children: [
+            for (var i = 0; i < items.length; i++)
+              Expanded(
+                child: _NavItem(
+                  icon:         items[i].$1,
+                  selectedIcon: items[i].$2,
+                  label:        items[i].$3,
+                  selected:     i == currentIndex,
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    if (i != currentIndex) context.go(routes[i]);
+                  },
+                ),
+              ),
+          ]),
         ),
-        const NavigationDestination(
-          icon: Icon(Icons.list_alt_outlined),
-          selectedIcon: Icon(Icons.list_alt_rounded),
-          label: 'Queue',
+      ),
+    );
+  }
+}
+
+// ─── Bottom nav item ──────────────────────────────────────────────────────────
+
+/// One bottom menu tab. When it becomes the active tab, its icon and label do a small
+/// "bubble" pop and a soft circle swells out behind the icon and fades.
+class _NavItem extends StatefulWidget {
+  final Widget icon;
+  final Widget selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> with SingleTickerProviderStateMixin {
+  late final AnimationController _pop = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 450),
+    value: 1, // at rest unless it plays
+  );
+
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0.85, end: 1.15).chain(CurveTween(curve: Curves.easeOut)), weight: 40),
+    TweenSequenceItem(tween: Tween(begin: 1.15, end: 0.97).chain(CurveTween(curve: Curves.easeInOut)), weight: 30),
+    TweenSequenceItem(tween: Tween(begin: 0.97, end: 1.0).chain(CurveTween(curve: Curves.easeOut)), weight: 30),
+  ]).animate(_pop);
+
+  late final Animation<double> _bubble = CurvedAnimation(parent: _pop, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    // Each tab screen builds its own menu, so the newly opened tab plays here.
+    if (widget.selected) WidgetsBinding.instance.addPostFrameCallback((_) => _play());
+  }
+
+  @override
+  void didUpdateWidget(_NavItem old) {
+    super.didUpdateWidget(old);
+    if (widget.selected && !old.selected) _play();
+  }
+
+  void _play() {
+    if (!mounted || MediaQuery.of(context).disableAnimations) return;
+    _pop.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _pop.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected;
+    final color = selected ? AppTheme.brown : AppTheme.brown.withValues(alpha: 0.5);
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: widget.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: _pop,
+          builder: (context, child) => Transform.scale(
+            scale: selected ? _scale.value : 1,
+            child: child,
+          ),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            SizedBox(
+              width: 48,
+              height: 32,
+              child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+                if (selected)
+                  AnimatedBuilder(
+                    animation: _bubble,
+                    builder: (context, _) {
+                      final t = _bubble.value;
+                      if (t >= 1) return const SizedBox.shrink();
+                      return Transform.scale(
+                        scale: 0.5 + t * 0.9,
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AppTheme.amber.withValues(alpha: 0.28 * (1 - t)),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                IconTheme(
+                  data: IconThemeData(color: color, size: 22),
+                  child: selected ? widget.selectedIcon : widget.icon,
+                ),
+              ]),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              widget.label,
+              maxLines: 1,
+              style: AppTheme.sans(11, weight: selected ? FontWeight.w700 : FontWeight.w500, color: color),
+            ),
+          ]),
         ),
-        const NavigationDestination(
-          icon: Icon(Icons.qr_code_outlined),
-          selectedIcon: Icon(Icons.qr_code_rounded),
-          label: 'QR Code',
-        ),
-        NavigationDestination(
-          icon:         _NavProfileAvatar(logoUrl: logoUrl, cafeName: cafeName, selected: false),
-          selectedIcon: _NavProfileAvatar(logoUrl: logoUrl, cafeName: cafeName, selected: true),
-          label: 'Profile',
-        ),
-      ],
+      ),
     );
   }
 }
