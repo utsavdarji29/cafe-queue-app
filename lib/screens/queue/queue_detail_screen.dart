@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../config/app_theme.dart';
 import '../../models/queue_entry.dart';
 import '../widgets/queue_wait_labels.dart';
@@ -158,19 +159,41 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
         ),
         const SizedBox(width: 16),
         Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(
-              entry.displayName,
-              style: AppTheme.serif(21, weight: FontWeight.w700, color: Colors.white, height: 1.1),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              entry.phone,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.70), fontSize: 13),
-            ),
-            const SizedBox(height: 10),
-            StatusChip(status: entry.status, onDark: true),
-          ]),
+          // Top padding centres the name and phone against the 68 px token badge.
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                entry.displayName,
+                style: AppTheme.serif(21, weight: FontWeight.w700, color: Colors.white, height: 1.1),
+              ),
+              const SizedBox(height: 4),
+              // Tap the number or the call icon to open the phone dialler with it.
+              InkWell(
+                onTap: () => _openDialler(entry.phone),
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.call, size: 14, color: Colors.white),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      entry.phone,
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.70), fontSize: 13),
+                    ),
+                  ]),
+                ),
+              ),
+            ]),
+          ),
         ),
         const SizedBox(width: 10),
         StatusChip(status: entry.status, onDark: true),
@@ -459,6 +482,15 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
         child: Text(label, style: TextStyle(color: c)),
       ),
     );
+  }
+
+  /// Opens the phone dialler with the guest's number filled in (staff still tap Call themselves).
+  Future<void> _openDialler(String phone) async {
+    final number = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    final opened = number.isNotEmpty && await launchUrl(Uri(scheme: 'tel', path: number));
+    if (!opened && mounted) {
+      AppSnackBar.error(context, 'Could not open the phone app on this device.');
+    }
   }
 
   String _formatTime(DateTime dt) {
