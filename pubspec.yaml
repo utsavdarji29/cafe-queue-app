@@ -37,7 +37,7 @@ dependencies:
   # Date/time formatting
   intl: ^0.20.2
 
-  # Premium typography — Playfair Display (serif) + JetBrains Mono
+  # Typography — Manrope (via Google Fonts)
   google_fonts: ^6.2.1
 
   cupertino_icons: ^1.0.8

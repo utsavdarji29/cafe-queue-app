@@ -9,10 +9,10 @@ import 'package:google_fonts/google_fonts.dart';
 /// Accent Amber  #E8A045 — highlights, status indicators, logo dot
 /// Earthy Tan    #F5EDE6 — secondary panels, splash background, borders
 ///
-/// Font pairing (premium specialty-cafe):
-///   Playfair Display — headings, brand wordmarks, screen titles
-///   DM Sans          — default for ALL body text, buttons, labels, inputs
-///   JetBrains Mono   — queue numbers, stat counts, wait times, IDs
+/// Font: Manrope for everything — crisp and compact, with very clear digits for busy queue lists.
+///   Headings  — Manrope ExtraBold, slightly tight  (AppTheme.serif, kept for its call sites)
+///   Body text — Manrope                             (AppTheme.sans and the app default)
+///   Numbers   — Manrope Bold, tabular figures       (AppTheme.mono: tokens, counts, wait times)
 class AppTheme {
   // ── Color tokens ───────────────────────────────────────────────────────────
   static const Color cream      = Color(0xFFFAF8F5);
@@ -27,46 +27,52 @@ class AppTheme {
   static const Color brownLite = creamShade;
 
   // ── Font family refs ───────────────────────────────────────────────────────
-  static String get _dmSans => GoogleFonts.dmSans().fontFamily!;
+  static String get _manrope => GoogleFonts.manrope().fontFamily!;
+
+  /// Headings read best a touch tighter in Manrope.
+  static const double _headingLetterSpacing = -0.2;
 
   // ── Typography helpers ──────────────────────────────────────────────────────
 
-  /// Playfair Display — screen headings, brand wordmarks, section titles.
+  /// Headings — screen titles, brand wordmarks, section titles (Manrope ExtraBold).
+  /// The name is kept from the earlier serif font so its call sites stay the same.
   static TextStyle serif(
     double size, {
-    FontWeight weight       = FontWeight.w700,
+    FontWeight weight       = FontWeight.w800,
     Color color             = brownDark,
     double? letterSpacing,
     double? height,
   }) =>
-      GoogleFonts.playfairDisplay(
+      GoogleFonts.manrope(
         fontSize:      size,
         fontWeight:    weight,
         color:         color,
-        letterSpacing: letterSpacing,
+        letterSpacing: letterSpacing ?? _headingLetterSpacing,
         height:        height,
       );
 
-  /// JetBrains Mono — queue numbers, stat counts, wait times, ticket IDs.
+  /// Numbers — queue tokens, stat counts, wait times, ticket IDs (Manrope Bold, tabular figures
+  /// so digits line up and do not jump when they change).
   static TextStyle mono(
     double size, {
-    FontWeight weight = FontWeight.w600,
+    FontWeight weight = FontWeight.w700,
     Color color       = brownDark,
   }) =>
-      GoogleFonts.jetBrainsMono(
-        fontSize:   size,
-        fontWeight: weight,
-        color:      color,
+      GoogleFonts.manrope(
+        fontSize:     size,
+        fontWeight:   weight,
+        color:        color,
+        fontFeatures: const [FontFeature.tabularFigures()],
       );
 
-  /// DM Sans — explicit use when you need to override another font back to body.
+  /// Body text — explicit use when you need to set the body font on a widget.
   static TextStyle sans(
     double size, {
     FontWeight weight     = FontWeight.w400,
     Color color           = brownDark,
     double? letterSpacing,
   }) =>
-      GoogleFonts.dmSans(
+      GoogleFonts.manrope(
         fontSize:      size,
         fontWeight:    weight,
         color:         color,
@@ -76,11 +82,11 @@ class AppTheme {
   // ── Theme ──────────────────────────────────────────────────────────────────
 
   static ThemeData get theme {
-    // DM Sans as the global default font — every widget that does not
+    // Manrope as the global default font — every widget that does not
     // explicitly set a fontFamily inherits this automatically.
     final base = ThemeData(
       useMaterial3: true,
-      fontFamily:   _dmSans,
+      fontFamily:   _manrope,
       colorScheme: ColorScheme.fromSeed(
         seedColor: brown,
         primary:   brown,
@@ -91,15 +97,15 @@ class AppTheme {
       scaffoldBackgroundColor: cream,
     );
 
-    // Merge textTheme: DM Sans for body/labels, Playfair Display for display/headlines.
-    final textTheme = GoogleFonts.dmSansTextTheme(base.textTheme).copyWith(
-      displayLarge:  GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark),
-      displayMedium: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark),
-      displaySmall:  GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark),
-      headlineLarge: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark),
-      headlineMedium:GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark),
-      headlineSmall: GoogleFonts.playfairDisplay(fontWeight: FontWeight.w600, color: brownDark),
-      titleLarge:    GoogleFonts.playfairDisplay(fontWeight: FontWeight.w700, color: brownDark, fontSize: 20),
+    // Manrope everywhere; display and headline styles use ExtraBold, slightly tight.
+    final textTheme = GoogleFonts.manropeTextTheme(base.textTheme).copyWith(
+      displayLarge:  GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, letterSpacing: _headingLetterSpacing),
+      displayMedium: GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, letterSpacing: _headingLetterSpacing),
+      displaySmall:  GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, letterSpacing: _headingLetterSpacing),
+      headlineLarge: GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, letterSpacing: _headingLetterSpacing),
+      headlineMedium:GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, letterSpacing: _headingLetterSpacing),
+      headlineSmall: GoogleFonts.manrope(fontWeight: FontWeight.w700, color: brownDark, letterSpacing: _headingLetterSpacing),
+      titleLarge:    GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, fontSize: 20, letterSpacing: _headingLetterSpacing),
     );
 
     return base.copyWith(
@@ -111,17 +117,18 @@ class AppTheme {
         foregroundColor: cream,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: GoogleFonts.playfairDisplay(
-          color:      cream,
-          fontSize:   19,
-          fontWeight: FontWeight.w700,
+        titleTextStyle: GoogleFonts.manrope(
+          color:         cream,
+          fontSize:      19,
+          fontWeight:    FontWeight.w800,
+          letterSpacing: _headingLetterSpacing,
         ),
         iconTheme:        const IconThemeData(color: cream),
         actionsIconTheme: const IconThemeData(color: cream),
       ),
 
       // ── Buttons ────────────────────────────────────────────────────────────
-      // DM Sans inherited from fontFamily; we just set weight + spacing.
+      // Manrope inherited from fontFamily; we just set weight + spacing.
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: brown,
@@ -130,7 +137,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
           textStyle: TextStyle(
-            fontFamily:    _dmSans,
+            fontFamily:    _manrope,
             fontSize:      15,
             fontWeight:    FontWeight.w600,
             letterSpacing: 0.3,
@@ -145,7 +152,7 @@ class AppTheme {
           minimumSize:     const Size(double.infinity, 52),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           textStyle: TextStyle(
-            fontFamily:    _dmSans,
+            fontFamily:    _manrope,
             fontSize:      15,
             fontWeight:    FontWeight.w600,
             letterSpacing: 0.2,
@@ -156,7 +163,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           textStyle: TextStyle(
-            fontFamily:    _dmSans,
+            fontFamily:    _manrope,
             fontSize:      14,
             fontWeight:    FontWeight.w600,
             letterSpacing: 0.1,
@@ -190,12 +197,12 @@ class AppTheme {
           borderSide: const BorderSide(color: error, width: 1.5),
         ),
         hintStyle: TextStyle(
-          fontFamily: _dmSans,
+          fontFamily: _manrope,
           color:      brown.withValues(alpha: 0.4),
           fontSize:   14,
         ),
         labelStyle: TextStyle(
-          fontFamily: _dmSans,
+          fontFamily: _manrope,
           color:      const Color(0xFF8A6650),
           fontSize:   14,
         ),
@@ -218,7 +225,7 @@ class AppTheme {
         selectedColor:   creamShade,
         side: const BorderSide(color: Color(0xFFE0D5CC)),
         labelStyle: TextStyle(
-          fontFamily: _dmSans,
+          fontFamily: _manrope,
           fontSize:   12,
           fontWeight: FontWeight.w500,
         ),
@@ -232,14 +239,14 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
             return TextStyle(
-              fontFamily: _dmSans,
+              fontFamily: _manrope,
               fontSize:   11,
               fontWeight: FontWeight.w700,
               color:      brown,
             );
           }
           return TextStyle(
-            fontFamily: _dmSans,
+            fontFamily: _manrope,
             fontSize:   11,
             fontWeight: FontWeight.w500,
             color:      brown.withValues(alpha: 0.55),
@@ -258,17 +265,18 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        contentTextStyle: TextStyle(fontFamily: _dmSans, fontSize: 14),
+        contentTextStyle: TextStyle(fontFamily: _manrope, fontSize: 14),
       ),
       dialogTheme: DialogThemeData(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titleTextStyle: GoogleFonts.playfairDisplay(
-          fontSize:   18,
-          fontWeight: FontWeight.w700,
-          color:      brownDark,
+        titleTextStyle: GoogleFonts.manrope(
+          fontSize:      18,
+          fontWeight:    FontWeight.w800,
+          color:         brownDark,
+          letterSpacing: _headingLetterSpacing,
         ),
         contentTextStyle: TextStyle(
-          fontFamily: _dmSans,
+          fontFamily: _manrope,
           fontSize:   14,
           color:      brownDark.withValues(alpha: 0.75),
         ),
