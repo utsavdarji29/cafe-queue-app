@@ -1,5 +1,5 @@
 name: cafe_queue_app
-description: Queue Manager — cafe queue management for staff.
+description: QueueEasy — queue management for cafes and restaurants.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -63,6 +63,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/images/splash/
     # Manrope is bundled so text draws in the right font on first launch and offline.
     - assets/fonts/
 
@@ -71,12 +72,12 @@ flutter_launcher_icons:
   ios: false
   image_path: "assets/images/app_icon.png"
   min_sdk_android: 21
-  adaptive_icon_background: "#F5EDE6"
-  adaptive_icon_foreground: "assets/images/app_icon.png"
+  adaptive_icon_background: "#FDF5E4"
+  adaptive_icon_foreground: "assets/images/app_icon_foreground.png"
 
 flutter_native_splash:
-  color: "#FFF8F1"
+  color: "#FDF5E4"
   android: true
   ios: false
   android_12:
-    color: "#FFF8F1"
+    color: "#FDF5E4"

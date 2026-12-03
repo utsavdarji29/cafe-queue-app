@@ -75,7 +75,7 @@ class _CafePushNotificationBridgeState
     if (overlay != null) {
       InAppNotificationBanner.show(
         overlay: overlay,
-        title: message.notification?.title ?? 'Cafe Queue',
+        title: message.notification?.title ?? 'QueueEasy',
         body: message.notification?.body,
         onOpen: () => _handleTap(message),
       );

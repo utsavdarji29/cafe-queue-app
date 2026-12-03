@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.text('Unread'));
     await tester.pumpAndSettle();
     expect(find.text('Queue setting turned off'), findsOneWidget);
-    expect(find.text('Welcome to Cafe Queue'), findsNothing);
+    expect(find.text('Welcome to QueueEasy'), findsNothing);
   });
 
   testWidgets('opening a notification shows details and marks it read', (tester) async {

@@ -37,7 +37,7 @@ class OwnerNotification {
 
   static const _messages = {
     'account_created': (
-      'Welcome to Cafe Queue',
+      'Welcome to QueueEasy',
       'An administrator created your cafe account. You can review your cafe details in Profile.',
       OwnerNotificationCategory.account,
     ),

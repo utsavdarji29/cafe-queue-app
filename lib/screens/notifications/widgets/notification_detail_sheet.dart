@@ -143,7 +143,7 @@ class NotificationDetailSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    'Sent by Cafe Queue admin',
+                    'Sent by QueueEasy admin',
                     style: AppTheme.sans(
                       12,
                       color: AppTheme.brown.withValues(alpha: 0.6),

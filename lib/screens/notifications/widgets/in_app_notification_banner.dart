@@ -188,7 +188,7 @@ class _BannerCardState extends State<_BannerCard>
                   Row(
                     children: [
                       Text(
-                        'CAFE QUEUE',
+                        'QUEUEEASY',
                         style: AppTheme.sans(
                           10.5,
                           weight: FontWeight.w700,

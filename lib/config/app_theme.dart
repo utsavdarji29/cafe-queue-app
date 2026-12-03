@@ -14,7 +14,7 @@ import 'package:google_fonts/google_fonts.dart';
 ///   Body text — Manrope                             (AppTheme.sans and the app default)
 ///   Numbers   — Manrope Bold, tabular figures       (AppTheme.mono: tokens, counts, wait times)
 class AppTheme {
-  // ── Color tokens (same palette as the Cafe Queue website) ──────────────────
+  // ── Color tokens (same palette as the QueueEasy website) ──────────────────
   // Espresso #22150E · Roast #985A1C · Caramel #D08A3F · Latte #EAD9C4 · Cream #FBF7F1
   static const Color cream      = Color(0xFFFBF7F1); // Cream — page background
   static const Color creamShade = Color(0xFFF4E7D8); // light latte — soft panels, icon boxes

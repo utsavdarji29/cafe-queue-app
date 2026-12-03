@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
@@ -11,6 +10,7 @@ import '../../config/app_config.dart';
 import '../../config/app_theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
+import 'queueeasy_logo.dart';
 
 // ─── Bottom Navigation ────────────────────────────────────────────────────────
 
@@ -499,40 +499,9 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-// ─── Coffee Logo Painter ──────────────────────────────────────────────────────
+// ─── Branded loader ───────────────────────────────────────────────────────────
 
-/// Stateless widget wrapper — use this everywhere instead of inlining CustomPaint.
-/// Identical visual to the splash screen logo (same geometry, same proportions).
-class CoffeeBeanLogo extends StatelessWidget {
-  final double size;
-  final Color? beanColor;
-  final Color? dotColor;
-
-  const CoffeeBeanLogo({
-    super.key,
-    this.size = 40,
-    this.beanColor,
-    this.dotColor,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: CoffeeLogoPainter(
-          beanColor: beanColor ?? AppTheme.brownDark,
-          dotColor: dotColor ?? AppTheme.amber,
-        ),
-      ),
-    );
-  }
-}
-
-/// Loading indicator that plays the same draw-on animation as the splash screen
-/// and loops it continuously:
-///   draw-on (2500 ms) → hold (900 ms) → fade-out (800 ms) → repeat
+/// Loading indicator: the QueueEasy emblem builds itself, holds, fades and repeats.
 class BrandedLoader extends StatefulWidget {
   final double size;
 
@@ -542,136 +511,41 @@ class BrandedLoader extends StatefulWidget {
   State<BrandedLoader> createState() => _BrandedLoaderState();
 }
 
-class _BrandedLoaderState extends State<BrandedLoader>
-    with TickerProviderStateMixin {
-  // ── Halo: independent 20-s infinite spin (same as splash) ──────────────────
-  late final AnimationController _haloCtrl;
-
-  // ── Main: draw-on → hold → fade-out loop (4200 ms) ─────────────────────────
-  late final AnimationController _mainCtrl;
-
-  // draw-on phases — same timings as splash_screen.dart, scaled to 4200 ms
-  late final Animation<double> _ringOpacity;    // 0–600 ms
-  late final Animation<double> _beanProgress;   // 350–1300 ms
-  late final Animation<double> _creaseProgress; // 1100–1600 ms
-  late final Animation<double> _fillOpacity;    // 1450–1950 ms
-  late final Animation<double> _dotScale;       // 1600–1900 ms
-  late final Animation<double> _glowOpacity;    // 1850–2150 ms
-  // fade-out phase before loop restart
-  late final Animation<double> _exitOpacity;    // 3400–4200 ms
-
-  static const double _dur = 4200;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _haloCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 20),
-    )..repeat();
-
-    _mainCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 4200),
-    )..repeat();
-
-    // ── Phases — same ms windows as splash, divided by _dur ──────────────────
-    _ringOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _mainCtrl,
-        curve: Interval(0 / _dur, 600 / _dur, curve: Curves.easeOut),
-      ),
-    );
-
-    _beanProgress = CurvedAnimation(
-      parent: _mainCtrl,
-      curve: Interval(
-        350 / _dur, 1300 / _dur,
-        curve: const Cubic(0.33, 0.66, 0.66, 1.0),
-      ),
-    );
-
-    _creaseProgress = CurvedAnimation(
-      parent: _mainCtrl,
-      curve: Interval(
-        1100 / _dur, 1600 / _dur,
-        curve: const Cubic(0.33, 0.66, 0.66, 1.0),
-      ),
-    );
-
-    _fillOpacity = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _mainCtrl,
-        curve: Interval(1450 / _dur, 1950 / _dur, curve: Curves.easeInOut),
-      ),
-    );
-
-    _dotScale = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 0.0, end: 1.2).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 68,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1.2, end: 1.0).chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 32,
-      ),
-    ]).animate(
-      CurvedAnimation(parent: _mainCtrl, curve: Interval(1600 / _dur, 1900 / _dur)),
-    );
-
-    _glowOpacity = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween(begin: 0.0, end: 1.0).chain(CurveTween(curve: Curves.easeOut)),
-        weight: 50,
-      ),
-      TweenSequenceItem(
-        tween: Tween(begin: 1.0, end: 0.30).chain(CurveTween(curve: Curves.easeIn)),
-        weight: 50,
-      ),
-    ]).animate(
-      CurvedAnimation(parent: _mainCtrl, curve: Interval(1850 / _dur, 2150 / _dur)),
-    );
-
-    // Smooth fade-out before the next loop cycle
-    _exitOpacity = Tween<double>(begin: 1.0, end: 0.0).animate(
-      CurvedAnimation(
-        parent: _mainCtrl,
-        curve: Interval(3400 / _dur, 4200 / _dur, curve: Curves.easeInOut),
-      ),
-    );
-  }
+class _BrandedLoaderState extends State<BrandedLoader> with SingleTickerProviderStateMixin {
+  late final AnimationController _loopCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3600),
+  )..repeat();
 
   @override
   void dispose() {
-    _haloCtrl.dispose();
-    _mainCtrl.dispose();
+    _loopCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_haloCtrl, _mainCtrl]),
-      builder: (_, _) => SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: CustomPaint(
-          painter: _LoopBeanPainter(
-            haloAngle:      _haloCtrl.value * 2 * math.pi,
-            ringOpacity:    _ringOpacity.value    * _exitOpacity.value,
-            beanProgress:   _beanProgress.value,
-            creaseProgress: _creaseProgress.value,
-            fillOpacity:    _fillOpacity.value    * _exitOpacity.value,
-            dotScale:       _dotScale.value       * _exitOpacity.value,
-            glowOpacity:    _glowOpacity.value    * _exitOpacity.value,
-            exitOpacity:    _exitOpacity.value,
-          ),
+    return SizedBox.square(
+      dimension: widget.size,
+      child: Center(
+        child: AnimatedBuilder(
+          animation: _loopCtrl,
+          builder: (_, _) {
+            final t = _loopCtrl.value;
+            // Build 0–55 %, hold, fade out 80–100 %.
+            final buildUp = (t / 0.55).clamp(0.0, 1.0);
+            final fadeOut = 1 - Curves.easeInOut.transform(((t - 0.80) / 0.20).clamp(0.0, 1.0));
+            return Opacity(
+              opacity: fadeOut,
+              child: QueueEasyEmblemBuildUp(progress: buildUp, width: widget.size),
+            );
+          },
         ),
       ),
     );
   }
 }
+
 
 class BrandedLoadingPanel extends StatelessWidget {
   final String message;
@@ -731,337 +605,52 @@ class BrandedLoadingPanel extends StatelessWidget {
   }
 }
 
-// ─── Loop Bean Painter ────────────────────────────────────────────────────────
-//
-// Mirrors _BeanPainter from splash_screen.dart exactly.
-// All 7 phase values are driven by BrandedLoader's animation controllers.
-// exitOpacity multiplies into every stroke/fill so the fade-out is uniform.
-class _LoopBeanPainter extends CustomPainter {
-  final double haloAngle;
-  final double ringOpacity;
-  final double beanProgress;
-  final double creaseProgress;
-  final double fillOpacity;
-  final double dotScale;
-  final double glowOpacity;
-  final double exitOpacity;
-
-  const _LoopBeanPainter({
-    required this.haloAngle,
-    required this.ringOpacity,
-    required this.beanProgress,
-    required this.creaseProgress,
-    required this.fillOpacity,
-    required this.dotScale,
-    required this.glowOpacity,
-    required this.exitOpacity,
-  });
-
-  // ── Verbatim geometry from splash _BeanPainter (200 × 200 ref) ──────────────
-  static const double _ref = 200.0;
-  static const double _cx  = 100.0;
-  static const double _cy  = 100.0;
-  static const double _cr  = _ref * 0.46;  // 92  — halo radius
-  static const double _bh  = _ref * 0.36;  // 72  — bean half-height
-  static const double _bw  = _ref * 0.25;  // 50  — bean half-width
-  static const double _sw  = _ref * 0.038; // 7.6 — bean stroke width
-  static const double _rot = -0.36;
-  static const double _dx  = _cx + _ref * 0.11; // 122
-  static const double _dy  = _cy + _ref * 0.17; // 134
-  static const double _dr  = _ref * 0.045;       // 9
-
-  static final Path _beanPath = () {
-    final p = Path();
-    p.moveTo(0, -_bh);
-    p.cubicTo( _bw, -_bh * 0.7,  _bw,  _bh * 0.7, 0,  _bh);
-    p.cubicTo(-_bw,  _bh * 0.7, -_bw, -_bh * 0.7, 0, -_bh);
-    p.close();
-    return p;
-  }();
-
-  static final Path _creasePath = () {
-    final p = Path();
-    p.moveTo(0, -_bh);
-    p.cubicTo(_bw * 0.55, -_bh * 0.3, _bw * 0.55, _bh * 0.3, 0, _bh);
-    return p;
-  }();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / _ref);
-    _paintGlow(canvas);
-    _paintDottedRing(canvas);
-    _paintBeanFill(canvas);
-    _paintBeanOutline(canvas);
-    _paintCrease(canvas);
-    _paintDot(canvas);
-  }
-
-  void _paintGlow(Canvas canvas) {
-    if (glowOpacity <= 0) return;
-    canvas.drawCircle(
-      const Offset(_cx, _cy),
-      _bh * 1.15,
-      Paint()
-        ..color      = AppTheme.amber.withValues(alpha: 0.22 * glowOpacity)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 28),
-    );
-  }
-
-  void _paintDottedRing(Canvas canvas) {
-    if (ringOpacity <= 0) return;
-    const int    dashCount = 112;
-    const double dashSweep = 0.017;
-    final rect  = Rect.fromCircle(center: const Offset(_cx, _cy), radius: _cr);
-    final paint = Paint()
-      ..color       = AppTheme.amber.withValues(alpha: 0.48 * ringOpacity)
-      ..style       = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..strokeCap   = StrokeCap.round;
-
-    for (int i = 0; i < dashCount; i++) {
-      canvas.drawArc(rect, (i / dashCount) * 2 * math.pi + haloAngle, dashSweep, false, paint);
-    }
-  }
-
-  void _paintBeanFill(Canvas canvas) {
-    if (fillOpacity <= 0) return;
-    canvas.save();
-    canvas.translate(_cx, _cy);
-    canvas.rotate(_rot);
-    canvas.drawPath(
-      _beanPath,
-      Paint()
-        ..color = AppTheme.brown.withValues(alpha: fillOpacity)
-        ..style = PaintingStyle.fill,
-    );
-    canvas.restore();
-  }
-
-  void _paintBeanOutline(Canvas canvas) {
-    if (beanProgress <= 0) return;
-    final strokeOpacity = ((1.0 - fillOpacity) * exitOpacity).clamp(0.0, 1.0);
-    if (strokeOpacity <= 0) return;
-    final metrics = _beanPath.computeMetrics().toList();
-    if (metrics.isEmpty) return;
-    final seg = metrics.first;
-    canvas.save();
-    canvas.translate(_cx, _cy);
-    canvas.rotate(_rot);
-    canvas.drawPath(
-      seg.extractPath(0, seg.length * beanProgress),
-      Paint()
-        ..color       = AppTheme.brown.withValues(alpha: strokeOpacity)
-        ..style       = PaintingStyle.stroke
-        ..strokeWidth = _sw
-        ..strokeCap   = StrokeCap.round
-        ..strokeJoin  = StrokeJoin.round,
-    );
-    canvas.restore();
-  }
-
-  void _paintCrease(Canvas canvas) {
-    if (creaseProgress <= 0) return;
-    final metrics = _creasePath.computeMetrics().toList();
-    if (metrics.isEmpty) return;
-    final seg = metrics.first;
-    canvas.save();
-    canvas.translate(_cx, _cy);
-    canvas.rotate(_rot);
-    canvas.drawPath(
-      seg.extractPath(0, seg.length * creaseProgress),
-      Paint()
-        ..color       = Color.lerp(AppTheme.brown, AppTheme.cream, fillOpacity)!
-                            .withValues(alpha: exitOpacity)
-        ..style       = PaintingStyle.stroke
-        ..strokeWidth = _sw * 0.70
-        ..strokeCap   = StrokeCap.round,
-    );
-    canvas.restore();
-  }
-
-  void _paintDot(Canvas canvas) {
-    if (dotScale <= 0) return;
-    canvas.drawCircle(
-      const Offset(_dx, _dy),
-      _dr * dotScale * 2.8,
-      Paint()
-        ..color      = AppTheme.amber.withValues(alpha: 0.22 * dotScale)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-    );
-    canvas.drawCircle(
-      const Offset(_dx, _dy),
-      _dr * dotScale,
-      Paint()..color = AppTheme.amber,
-    );
-    canvas.drawCircle(
-      const Offset(_dx - 2.5, _dy - 2.5),
-      _dr * dotScale * 0.32,
-      Paint()..color = Colors.white.withValues(alpha: 0.55 * dotScale),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_LoopBeanPainter old) =>
-      old.haloAngle      != haloAngle      ||
-      old.ringOpacity    != ringOpacity    ||
-      old.beanProgress   != beanProgress   ||
-      old.creaseProgress != creaseProgress ||
-      old.fillOpacity    != fillOpacity    ||
-      old.dotScale       != dotScale       ||
-      old.glowOpacity    != glowOpacity    ||
-      old.exitOpacity    != exitOpacity;
-}
-
-/// Draws a coffee bean inside a dotted circular border.
-/// Works at any size — pass [size] to [CustomPaint].
-class CoffeeLogoPainter extends CustomPainter {
-  final Color beanColor;
-  final Color dotColor;
-  final Color? ringColor;
-  final double circleOpacity;
-  final double ringAngle;
-
-  const CoffeeLogoPainter({
-    required this.beanColor,
-    required this.dotColor,
-    this.ringColor,
-    this.circleOpacity = 1.0,
-    this.ringAngle = 0.0,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final cx = size.width / 2;
-    final cy = size.height / 2;
-
-    // Outer dotted ring — tiny dash segments matching the splash ring.
-    _drawDottedRing(canvas, cx, cy, size.width * 0.46);
-
-    // Coffee bean (drawn in local rotated frame)
-    canvas.save();
-    canvas.translate(cx, cy);
-    canvas.rotate(-0.36);
-
-    final bh = size.height * 0.36;
-    final bw = size.width * 0.25;
-    final sw = size.width * 0.038;
-
-    final beanPath = Path()
-      ..moveTo(0, -bh)
-      ..cubicTo(bw, -bh * 0.7, bw, bh * 0.7, 0, bh)
-      ..cubicTo(-bw, bh * 0.7, -bw, -bh * 0.7, 0, -bh)
-      ..close();
-
-    // Filled bean matches the final state of the splash logo animation.
-    canvas.drawPath(
-      beanPath,
-      Paint()
-        ..color = beanColor
-        ..style = PaintingStyle.fill,
-    );
-
-    final creasePaint = Paint()
-      ..color = beanColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = sw * 0.70
-      ..strokeCap = StrokeCap.round;
-
-    // Center crease
-    canvas.drawPath(
-      Path()
-        ..moveTo(0, -bh)
-        ..cubicTo(bw * 0.55, -bh * 0.3, bw * 0.55, bh * 0.3, 0, bh),
-      creasePaint..color = AppTheme.cream,
-    );
-
-    canvas.restore();
-
-    // Amber berry dot
-    canvas.drawCircle(
-      Offset(cx + size.width * 0.11, cy + size.height * 0.17),
-      size.width * 0.045,
-      Paint()..color = dotColor,
-    );
-  }
-
-  /// Tiny curved dash segments matching the splash ring.
-  void _drawDottedRing(Canvas canvas, double cx, double cy, double radius) {
-    const int dashCount = 112;
-    const double dashSweep = 0.017;
-    final ringRect = Rect.fromCircle(center: Offset(cx, cy), radius: radius);
-
-    final paint = Paint()
-      ..color = (ringColor ?? dotColor).withValues(alpha: 0.48 * circleOpacity)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (radius * 0.0125).clamp(0.65, 2.4)
-      ..strokeCap = StrokeCap.round;
-
-    for (int i = 0; i < dashCount; i++) {
-      // Start at 12 o'clock (-π/2) to match the splash screen's ring orientation.
-      final startAngle = (i / dashCount) * 2 * math.pi - math.pi / 2 + ringAngle;
-      canvas.drawArc(ringRect, startAngle, dashSweep, false, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(CoffeeLogoPainter old) =>
-      old.beanColor != beanColor ||
-      old.dotColor != dotColor ||
-      old.ringColor != ringColor ||
-      old.circleOpacity != circleOpacity ||
-      old.ringAngle != ringAngle;
-}
-
 // ─── Auth brand header (shared by login + reset password screens) ─────────────
 
-/// Logo + "Cafe Queue" wordmark + tagline pill.
+/// QueueEasy emblem + wordmark + tagline pill.
 /// Identical to the login screen header — use on any public-facing auth screen.
 class AuthBrandHeader extends StatelessWidget {
   const AuthBrandHeader({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return const Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const CoffeeBeanLogo(
-            size: 72,
-            beanColor: AppTheme.brown,
-            dotColor:  AppTheme.amber,
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'Cafe Queue',
-            textAlign: TextAlign.center,
-            style: AppTheme.serif(
-              27,
-              weight: FontWeight.w800,
-              color:  AppTheme.brownDark,
-              height: 1.05,
-            ),
-          ),
-          const SizedBox(height: 7),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color:        Colors.white.withValues(alpha: 0.64),
-              borderRadius: BorderRadius.circular(999),
-              border:       Border.all(color: const Color(0xFFE8D9CD)),
-            ),
-            child: Text(
-              'YOUR QUEUE YOUR CONTROLL',
-              textAlign: TextAlign.center,
-              style: AppTheme.sans(
-                10,
-                weight:        FontWeight.w800,
-                color:         AppTheme.brown.withValues(alpha: 0.76),
-                letterSpacing: 1.45,
-              ),
-            ),
-          ),
+          QueueEasyEmblem(width: 112),
+          SizedBox(height: 6),
+          QueueEasyWordmark(width: 190),
+          SizedBox(height: 7),
+          _TaglinePill(),
         ],
+      ),
+    );
+  }
+}
+
+/// "YOUR QUEUE YOUR CONTROL" pill under the auth logo.
+class _TaglinePill extends StatelessWidget {
+  const _TaglinePill();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color:        Colors.white.withValues(alpha: 0.64),
+        borderRadius: BorderRadius.circular(999),
+        border:       Border.all(color: const Color(0xFFE8D9CD)),
+      ),
+      child: Text(
+        'YOUR QUEUE YOUR CONTROL',
+        textAlign: TextAlign.center,
+        style: AppTheme.sans(
+          10,
+          weight:        FontWeight.w800,
+          color:         AppTheme.brown.withValues(alpha: 0.76),
+          letterSpacing: 1.45,
+        ),
       ),
     );
   }
@@ -1069,7 +658,7 @@ class AuthBrandHeader extends StatelessWidget {
 
 // ─── App version footer ───────────────────────────────────────────────────────
 
-/// Shows "v{version} · {year}  Built with ♥ · Cafe Queue"
+/// Shows "v{version} · {year}  Built with ♥ · QueueEasy"
 /// Reads the real version from pubspec via package_info_plus.
 class AppVersionFooter extends StatefulWidget {
   const AppVersionFooter({super.key});
@@ -1119,7 +708,7 @@ class _AppVersionFooterState extends State<AppVersionFooter> {
             ),
             Icon(Icons.favorite_rounded, size: 11, color: AppTheme.amber),
             Text(
-              ' by Cafe Queue',
+              ' by QueueEasy',
               style: TextStyle(
                 fontSize:   11,
                 color:      AppTheme.brown.withValues(alpha: 0.4),

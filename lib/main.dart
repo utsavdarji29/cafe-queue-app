@@ -30,7 +30,7 @@ class _CafeQueueAppState extends ConsumerState<CafeQueueApp> {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(
-      title: 'Queue Manager',
+      title: 'QueueEasy',
       theme: AppTheme.theme,
       routerConfig: router,
       scaffoldMessengerKey: _messengerKey,

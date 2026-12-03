@@ -291,7 +291,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Join Cafe Queue',
+            'Join QueueEasy',
             style: AppTheme.serif(
               31,
               weight: FontWeight.w700,
