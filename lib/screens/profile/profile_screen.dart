@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
@@ -46,6 +47,9 @@ class _ProfileBody extends ConsumerStatefulWidget {
 
 class _ProfileBodyState extends ConsumerState<_ProfileBody> {
   bool _uploading = false;
+
+  /// True while the delete account request runs, so the row cannot be tapped twice.
+  bool _deletingAccount = false;
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
@@ -210,7 +214,34 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ],
       ),
     );
-    if (confirmed == true) await ref.read(authProvider.notifier).logout();
+    // A normal sign-out also stops push alerts to this phone.
+    if (confirmed == true) await ref.read(authProvider.notifier).logout(cleanupPushDevice: true);
+  }
+
+  /// Asks for the password, deletes the account on the server, then signs out locally.
+  Future<void> _deleteAccount() async {
+    final password = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (password == null || password.isEmpty || !mounted) return;
+
+    setState(() => _deletingAccount = true);
+    try {
+      await ref.read(apiServiceProvider).deleteAccount(currentPassword: password);
+      if (!mounted) return;
+      // The account no longer exists, so do not make a remote push-token revoke
+      // request with the deleted JWT. Local auth state is cleared immediately.
+      await ref.read(authProvider.notifier).logout(cleanupPushDevice: false);
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is DioException && e.response?.data is Map
+          ? ((e.response!.data as Map)['error'] ?? 'Could not delete account.').toString()
+          : 'Could not delete account. Please try again.';
+      AppSnackBar.error(context, message);
+    } finally {
+      if (mounted) setState(() => _deletingAccount = false);
+    }
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
@@ -223,17 +254,16 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
       slivers: [
         SliverToBoxAdapter(child: _hero(profile)),
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
           sliver: SliverList(
             delegate: SliverChildListDelegate([
               _sectionHeader(Icons.storefront_outlined, 'Cafe Information'),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               _detailsCard(profile),
-              const SizedBox(height: 24),
-              _sectionHeader(Icons.manage_accounts_outlined, 'Account'),
-              const SizedBox(height: 10),
-              _accountCard(),
               const SizedBox(height: 16),
+              _sectionHeader(Icons.manage_accounts_outlined, 'Account'),
+              const SizedBox(height: 8),
+              _accountCard(),
             ]),
           ),
         ),
@@ -427,20 +457,16 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
 
   // ── Details card ─────────────────────────────────────────────────────────
 
+  /// Small section label above a card (kept short so the whole page fits on most phones).
   Widget _sectionHeader(IconData icon, String title) {
-    return Row(children: [
-      Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: AppTheme.creamShade,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, size: 18, color: AppTheme.brown),
-      ),
-      const SizedBox(width: 10),
-      Text(title, style: AppTheme.serif(16, color: AppTheme.brownDark)),
-    ]);
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Row(children: [
+        Icon(icon, size: 16, color: AppTheme.brown),
+        const SizedBox(width: 6),
+        Text(title, style: AppTheme.sans(13, color: AppTheme.brownDark, weight: FontWeight.w700)),
+      ]),
+    );
   }
 
   Widget _detailsCard(CafeProfile profile) {
@@ -473,94 +499,69 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
 
   Widget _accountCard() {
     return _card(Column(children: [
-      // Settings row
       _accountRow(
         icon: Icons.settings_outlined,
         label: 'Settings',
-        subtitle: 'Queue, notifications and more',
         borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         onTap: () => context.push('/settings'),
       ),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Divider(height: 1, color: Color(0xFFF4E7D8)),
-      ),
-      // Change Password row
+      _divider(),
       _accountRow(
         icon: Icons.lock_outline_rounded,
         label: 'Change Password',
-        subtitle: 'Update your account password',
         onTap: () => context.push('/change-password'),
       ),
-      const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
-        child: Divider(height: 1, color: Color(0xFFF4E7D8)),
-      ),
-      // Sign Out row
-      InkWell(
-        onTap: _logout,
+      _divider(),
+      _accountRow(icon: Icons.logout_outlined, label: 'Sign Out', danger: true, onTap: _logout),
+      _divider(),
+      // Last row, so it is not tapped by mistake.
+      _accountRow(
+        icon: Icons.delete_forever_outlined,
+        label: 'Delete Account',
+        danger: true,
+        busy: _deletingAccount,
         borderRadius: const BorderRadius.vertical(bottom: Radius.circular(18)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Row(children: [
-            Container(
-              width: 40, height: 40,
-              decoration: BoxDecoration(
-                color: AppTheme.error.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: const Icon(Icons.logout_outlined, color: AppTheme.error, size: 20),
-            ),
-            const SizedBox(width: 12),
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Sign Out',
-                  style: AppTheme.sans(15, color: AppTheme.error, weight: FontWeight.w600)),
-              Text('Sign out from your account',
-                  style: AppTheme.sans(11,
-                      color: AppTheme.error.withValues(alpha: 0.5),
-                      weight: FontWeight.w400)),
-            ]),
-            const Spacer(),
-            const Icon(Icons.chevron_right_rounded, color: AppTheme.error, size: 20),
-          ]),
-        ),
+        onTap: _deletingAccount ? null : _deleteAccount,
       ),
     ]));
   }
 
+  /// One tappable account row; [danger] rows are red, [busy] shows a spinner in place of the icon.
   Widget _accountRow({
     required IconData icon,
     required String label,
-    required String subtitle,
-    required VoidCallback onTap,
+    required VoidCallback? onTap,
+    bool danger = false,
+    bool busy = false,
     BorderRadius borderRadius = BorderRadius.zero,
   }) {
+    final color = danger ? AppTheme.error : AppTheme.brown;
     return InkWell(
       onTap: onTap,
       borderRadius: borderRadius,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(children: [
           Container(
             width: 40, height: 40,
             decoration: BoxDecoration(
-              color: AppTheme.brown.withValues(alpha: 0.09),
+              color: color.withValues(alpha: danger ? 0.08 : 0.09),
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Icon(icon, color: AppTheme.brown, size: 20),
+            child: busy
+                ? Padding(
+                    padding: const EdgeInsets.all(11),
+                    child: CircularProgressIndicator(strokeWidth: 2, color: color),
+                  )
+                : Icon(icon, color: color, size: 20),
           ),
           const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: AppTheme.sans(15, color: AppTheme.brownDark, weight: FontWeight.w600)),
-            Text(subtitle,
-                style: AppTheme.sans(11,
-                    color: AppTheme.brownDark.withValues(alpha: 0.45),
-                    weight: FontWeight.w400)),
-          ]),
-          const Spacer(),
+          Expanded(
+            child: Text(label,
+                style: AppTheme.sans(15, color: danger ? AppTheme.error : AppTheme.brownDark, weight: FontWeight.w600)),
+          ),
           Icon(Icons.chevron_right_rounded,
-              color: AppTheme.brownDark.withValues(alpha: 0.3), size: 20),
+              color: danger ? AppTheme.error : AppTheme.brownDark.withValues(alpha: 0.3), size: 20),
         ]),
       ),
     );
@@ -600,7 +601,7 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
           ? const BorderRadius.vertical(bottom: Radius.circular(18))
           : BorderRadius.zero,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(children: [
           _iconBox(icon, iconColor, iconBg),
           const SizedBox(width: 12),
@@ -953,3 +954,57 @@ class _EditFieldSheetState extends State<_EditFieldSheet> {
   }
 }
 
+/// Asks for the current password before the account is deleted for good.
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _passwordController = TextEditingController();
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Delete account?'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('This permanently deletes your cafe account, queue history and customer data. This cannot be undone.'),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _passwordController,
+            obscureText: true,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Current password',
+              prefixIcon: Icon(Icons.lock_outline),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text('The queue must be closed before deletion.', style: TextStyle(color: Colors.grey.shade700, fontSize: 12)),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+          onPressed: () {
+            if (_passwordController.text.trim().isEmpty) return;
+            Navigator.pop(context, _passwordController.text);
+          },
+          child: const Text('Delete permanently'),
+        ),
+      ],
+    );
+  }
+}

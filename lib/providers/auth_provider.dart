@@ -3,6 +3,7 @@ import 'account_status_provider.dart';
 import 'cafe_push_notification_provider.dart';
 import '../services/api_service.dart';
 import 'providers.dart';
+import 'queue_provider.dart';
 
 enum AuthStatus { unknown, authenticated, unauthenticated }
 
@@ -22,6 +23,10 @@ class AuthState {
 }
 
 class AuthNotifier extends AsyncNotifier<AuthState> {
+  bool _loggingOut = false;
+
+  bool get isLoggingOut => _loggingOut;
+
   @override
   Future<AuthState> build() => _checkAuth();
 
@@ -51,6 +56,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       cafeId:   data['cafe_id'] as int,
       cafeName: data['cafe_name'] as String,
     );
+    _invalidateCafeData();
     state = AsyncValue.data(AuthState(
       status:   AuthStatus.authenticated,
       cafeName: data['cafe_name'] as String,
@@ -82,6 +88,7 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       cafeId:   data['cafe_id'] as int,
       cafeName: data['cafe_name'] as String,
     );
+    _invalidateCafeData();
     state = AsyncValue.data(AuthState(
       status:   AuthStatus.authenticated,
       cafeName: data['cafe_name'] as String,
@@ -90,13 +97,46 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     // On failure, DioException propagates to the caller — state stays unauthenticated.
   }
 
-  Future<void> logout() async {
-    await ref.read(cafePushNotificationProvider).unregisterDevice();
-    await ref.read(storageServiceProvider).clearAuth();
-    ref.read(accountSuspendedProvider.notifier).state = false;
-    ref.read(suspensionReasonProvider.notifier).state = null;
-    ref.read(supportDetailsProvider.notifier).state = const {};
-    state = const AsyncValue.data(AuthState.unauthenticated());
+  Future<void> logout({bool cleanupPushDevice = false}) async {
+    if (_loggingOut) return;
+    _loggingOut = true;
+    try {
+      // Publish unauthenticated immediately. Do not wait for storage or push
+      // cleanup: otherwise mounted settings/QR providers keep retrying with a
+      // deleted JWT and produce an endless stream of 401 requests.
+      ref.read(accountSuspendedProvider.notifier).state = false;
+      ref.read(suspensionReasonProvider.notifier).state = null;
+      ref.read(supportDetailsProvider.notifier).state = const {};
+      state = const AsyncValue.data(AuthState.unauthenticated());
+
+      try {
+        await ref.read(storageServiceProvider).clearAuth();
+      } catch (_) {
+        // The in-memory auth state is still cleared below.
+      }
+
+      // Push cleanup is best-effort and must not hold up navigation. It is
+      // disabled by default because the account may already have been deleted.
+      if (cleanupPushDevice) {
+        try {
+          await ref.read(cafePushNotificationProvider)
+              .unregisterDevice()
+              .timeout(const Duration(seconds: 3));
+        } catch (_) {}
+      }
+    } finally {
+      _loggingOut = false;
+    }
+  }
+
+  /// Prevents Riverpod from showing the previous cafe when another owner logs in.
+  void _invalidateCafeData() {
+    ref.invalidate(profileProvider);
+    ref.invalidate(settingsProvider);
+    ref.invalidate(queueProvider);
+    ref.invalidate(dashboardProvider);
+    ref.invalidate(qrCodeProvider);
+    ref.invalidate(historyProvider);
   }
 }
 

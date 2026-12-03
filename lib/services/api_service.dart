@@ -146,6 +146,13 @@ class ApiService {
     });
   }
 
+  Future<void> deleteAccount({required String currentPassword}) async {
+    await _dio.delete('/account', data: {
+      'current_password': currentPassword,
+      'confirmation': 'DELETE',
+    });
+  }
+
   Future<void> resetPassword({
     required String phone,
     required String otp,

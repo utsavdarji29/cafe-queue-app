@@ -10,7 +10,12 @@ final apiServiceProvider = Provider<ApiService>((ref) {
   final storage = ref.watch(storageServiceProvider);
   return ApiService(
     storage,
-    onUnauthorized: () => ref.read(authProvider.notifier).logout(),
+    onUnauthorized: () {
+      final auth = ref.read(authProvider.notifier);
+      // A 401 means the token is already invalid (for example after account
+      // deletion). Do not make another authenticated push-revoke request.
+      if (!auth.isLoggingOut) auth.logout(cleanupPushDevice: false);
+    },
     onSuspensionChanged: (suspended, reason, support) {
       ref.read(suspensionReasonProvider.notifier).state = reason;
       // Keep the login's contacts unless the block answer brings newer ones.

@@ -68,22 +68,25 @@ class CafePushNotificationService {
 
   Future<void> unregisterDevice() async {
     ++_generation;
-    await _tokenChanges?.cancel();
-    _tokenChanges = null;
     final messaging = _messaging;
-    if (messaging == null) return;
-    await _deviceUpdate;
     try {
+      await _tokenChanges?.cancel();
+      _tokenChanges = null;
+      if (messaging == null) return;
+      await _deviceUpdate;
       final token = _registeredToken;
       if (token != null) await _api.updateCafePushDevice(token, revoke: true);
     } catch (_) {
-      // The local Firebase token is also invalidated below.
+      // Account logout must continue even when the deleted account returns 401.
     } finally {
+      _tokenChanges = null;
       _registeredToken = null;
-      try {
-        await messaging.deleteToken().timeout(const Duration(seconds: 3));
-      } catch (_) {
-        // No account details are present in background push payloads.
+      if (messaging != null) {
+        try {
+          await messaging.deleteToken().timeout(const Duration(seconds: 3));
+        } catch (_) {
+          // No account details are present in background push payloads.
+        }
       }
     }
   }

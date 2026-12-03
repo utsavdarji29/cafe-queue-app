@@ -25,13 +25,22 @@ final routerProvider = Provider<GoRouter>((ref) {
   final authChanges = ValueNotifier<int>(0);
   ref.listen(authProvider, (_, _) => authChanges.value++);
 
+  // Start on the right page when auth is already known; otherwise the splash decides.
+  final currentAuth = ref.read(authProvider).valueOrNull;
+  final initialLocation = currentAuth == null
+      ? '/splash'
+      : currentAuth.status == AuthStatus.authenticated
+          ? '/dashboard'
+          : '/login';
+
   final router = GoRouter(
-    initialLocation: '/splash',
+    initialLocation: initialLocation,
     refreshListenable: authChanges,
     observers: [appRouteObserver],
     redirect: (context, state) {
       final authAsync = ref.read(authProvider);
-      if (authAsync.isLoading) return '/splash';
+      // Only the first load waits on the splash; a later reload (e.g. logout) keeps the current page.
+      if (authAsync.isLoading && !authAsync.hasValue) return '/splash';
 
       final authState  = authAsync.valueOrNull;
       final isAuth     = authState?.status == AuthStatus.authenticated;
