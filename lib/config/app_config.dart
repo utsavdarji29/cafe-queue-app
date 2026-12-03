@@ -1,12 +1,16 @@
-class AppConfig {
-  // ── Local LAN (use when phone and server are on same WiFi, mobile data OFF)
-  // static const String _host = 'http://192.168.1.16:8000';
+import 'package:flutter/foundation.dart';
 
-  // ── ngrok tunnel (use when Android keeps switching to mobile data)
-  // Replace with your ngrok URL each time you restart ngrok
+class AppConfig {
+  /// Live server, used by release builds.
+  static const String liveHost = 'https://queueeasy.in';
+
+  /// Local backend on the LAN, used by debug and profile builds.
+  static const String devHost = 'http://192.168.1.27:8000';
+
+  // Override any build with --dart-define=CAFE_QUEUE_HOST=<url> (e.g. an ngrok URL).
   static const String _host = String.fromEnvironment(
     'CAFE_QUEUE_HOST',
-    defaultValue: 'http://192.168.1.27:8000',
+    defaultValue: kReleaseMode ? liveHost : devHost,
   );
 
   static const String baseUrl        = '$_host/api';
