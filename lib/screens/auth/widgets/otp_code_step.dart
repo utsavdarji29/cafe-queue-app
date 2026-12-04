@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/indian_mobile.dart';
+import '../../widgets/qe_ui.dart';
 import '../../widgets/shared.dart';
 import 'otp_boxes_input.dart';
 
@@ -174,39 +176,40 @@ class _OtpCodeStepState extends State<OtpCodeStep> {
     final timerColor = _codeExpired
         ? AppTheme.error
         : _validSecondsLeft <= 60
-            ? const Color(0xFFE87A00)
-            : AppTheme.brown;
+            ? AppTheme.amberNumber
+            : AppTheme.muted;
     final canResend = _resendSecondsLeft == 0 && !_resending && !_verifying;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(widget.title,
-            style: AppTheme.serif(28, weight: FontWeight.w700, color: AppTheme.brownDark, height: 1.1)),
-        const SizedBox(height: 8),
-        RichText(
-          text: TextSpan(
-            style: TextStyle(fontSize: 13, height: 1.5, color: AppTheme.brown.withValues(alpha: 0.7)),
+        // Back to the phone step, and the shield tile (design OTP step).
+        Row(children: [
+          QeIconButton(
+            icon: LucideIcons.arrowLeft,
+            label: 'Change number',
+            iconSize: 16,
+            onTap: _verifying ? null : widget.onChangeNumber,
+          ),
+          const Spacer(),
+          const QeIconTile(icon: LucideIcons.shieldCheck, size: 40, iconSize: 20, radius: 16, bg: AppTheme.accentSoft),
+        ]),
+        const SizedBox(height: 16),
+        Text(widget.title, style: AppTheme.serif(20, color: AppTheme.ink)),
+        const SizedBox(height: 4),
+        Text.rich(
+          TextSpan(
+            style: AppTheme.sans(12.5, color: AppTheme.body),
             children: [
-              const TextSpan(text: 'A 6-digit code was sent to '),
+              const TextSpan(text: 'We sent a verification code on WhatsApp to '),
               TextSpan(
                 text: '${IndianMobile.prefix}${widget.phone}',
-                style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.brownDark),
+                style: AppTheme.sans(12.5, weight: FontWeight.w700, color: AppTheme.ink),
               ),
             ],
           ),
         ),
-        TextButton(
-          onPressed: _verifying ? null : widget.onChangeNumber,
-          style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 32)),
-          child: const Text('Change number', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-        ),
         const SizedBox(height: 16),
-        const Text(
-          'VERIFICATION CODE',
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: AppTheme.brownDark),
-        ),
-        const SizedBox(height: 12),
         OtpBoxesInput(
           controller: _otpCtrl,
           focusNode: _otpFocus,
@@ -215,56 +218,51 @@ class _OtpCodeStepState extends State<OtpCodeStep> {
           enabled: !_codeExpired,
           onTap: _showKeyboard,
         ),
-        const SizedBox(height: 8),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            Icon(_codeExpired ? Icons.timer_off_outlined : Icons.timer_outlined, size: 13, color: timerColor),
-            const SizedBox(width: 4),
-            Text(
-              _codeExpired ? 'Expired' : _formatSeconds(_validSecondsLeft),
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: timerColor),
-            ),
-          ],
-        ),
         if (_otpError != null) ...[
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              const Icon(Icons.error_outline_rounded, size: 14, color: AppTheme.error),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(_otpError!,
-                    style: const TextStyle(color: AppTheme.error, fontSize: 12, fontWeight: FontWeight.w500)),
-              ),
-            ],
-          ),
-        ],
-        const SizedBox(height: 28),
-        SizedBox(
-          width: double.infinity,
-          height: 52,
-          child: ElevatedButton(
-            onPressed: (_verifying || _codeExpired || _otpCtrl.text.length < 6) ? null : _verifyCode,
-            child: _verifying
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : Text(widget.verifyLabel),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Center(
-          child: TextButton(
-            onPressed: canResend ? _resendCode : null,
-            child: Text(
-              _resendSecondsLeft > 0
-                  ? 'Resend code in ${_formatSeconds(_resendSecondsLeft)}'
-                  : "Didn't receive a code? Resend",
-              style: TextStyle(
-                color: AppTheme.brown.withValues(alpha: canResend ? 0.85 : 0.45),
-                fontSize: 13,
-              ),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(LucideIcons.triangleAlert, size: 14, color: AppTheme.error),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(_otpError!, style: AppTheme.sans(12, weight: FontWeight.w500, color: AppTheme.error)),
             ),
+          ]),
+        ],
+        const SizedBox(height: 12),
+        // Resend timer / link on the left, how long the code stays valid on the right.
+        Row(children: [
+          if (_resendSecondsLeft > 0)
+            Text.rich(TextSpan(
+              style: AppTheme.sans(12, color: AppTheme.muted),
+              children: [
+                const TextSpan(text: 'Resend OTP in '),
+                TextSpan(
+                  text: _formatSeconds(_resendSecondsLeft),
+                  style: AppTheme.mono(12, weight: FontWeight.w700, color: AppTheme.ink),
+                ),
+              ],
+            ))
+          else
+            QePressable(
+              onTap: canResend ? _resendCode : null,
+              child: Text('Resend OTP',
+                  style: AppTheme.sans(12, weight: FontWeight.w700,
+                      color: canResend ? AppTheme.brown : AppTheme.muted)),
+            ),
+          const Spacer(),
+          Icon(_codeExpired ? LucideIcons.timerOff : LucideIcons.timer, size: 13, color: timerColor),
+          const SizedBox(width: 4),
+          Text(
+            _codeExpired ? 'Expired' : 'Expires in ${_formatSeconds(_validSecondsLeft)}',
+            style: AppTheme.mono(12, weight: FontWeight.w600, color: timerColor),
           ),
+        ]),
+        const SizedBox(height: 16),
+        QeButton(
+          label: widget.verifyLabel,
+          loading: _verifying,
+          fullWidth: true,
+          onPressed: (_codeExpired || _otpCtrl.text.length < 6) ? null : _verifyCode,
         ),
       ],
     );

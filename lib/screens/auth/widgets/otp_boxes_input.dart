@@ -34,17 +34,19 @@ class OtpBoxesInput extends StatelessWidget {
         children: [
           // ── 6 visual boxes ──────────────────────────────────────────────
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: List.generate(6, (i) {
-              final hasDigit = i < text.length;
-              final isActive = i == text.length && focusNode.hasFocus && enabled;
-              return _OtpBox(
-                digit:    hasDigit ? text[i] : null,
-                isActive: isActive,
-                hasError: hasError,
-                enabled:  enabled,
-              );
-            }),
+            children: [
+              for (var i = 0; i < 6; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
+                  child: _OtpBox(
+                    digit:    i < text.length ? text[i] : null,
+                    isActive: i == text.length && focusNode.hasFocus && enabled,
+                    hasError: hasError,
+                    enabled:  enabled,
+                  ),
+                ),
+              ],
+            ],
           ),
 
           // ── Transparent field on top (captures keyboard + SMS autofill) ─
@@ -95,36 +97,24 @@ class _OtpBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Design OTP box: h50, radius 13, hairline border, sand fill that turns white while active.
     final borderColor = hasError
         ? AppTheme.error
         : isActive
-            ? AppTheme.brown
-            : digit != null
-                ? AppTheme.brown.withValues(alpha: 0.45)
-                : const Color(0xFFEAD9C4);
+            ? AppTheme.brown.withValues(alpha: 0.6)
+            : AppTheme.border;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      width:  46,
-      height: 58,
+      height: 50,
       decoration: BoxDecoration(
-        color: digit != null
-            ? AppTheme.brown.withValues(alpha: 0.07)
-            : enabled
-                ? Colors.white
-                : AppTheme.creamShade,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor, width: isActive ? 2 : 1.5),
-        boxShadow: isActive
-            ? [BoxShadow(color: AppTheme.brown.withValues(alpha: 0.15), blurRadius: 8, offset: const Offset(0, 2))]
-            : null,
+        color: isActive || digit != null ? Colors.white : AppTheme.sand,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: borderColor),
       ),
       alignment: Alignment.center,
       child: digit != null
-          ? Text(
-              digit!,
-              style: AppTheme.mono(24, weight: FontWeight.w700, color: AppTheme.brownDark),
-            )
+          ? Text(digit!, style: AppTheme.mono(18, weight: FontWeight.w800, color: AppTheme.ink))
           : isActive
               ? const _BlinkingCursor()
               : null,
@@ -162,7 +152,7 @@ class _BlinkingCursorState extends State<_BlinkingCursor>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _ctrl,
-      child: Container(width: 2, height: 24, color: AppTheme.brown),
+      child: Container(width: 2, height: 20, color: AppTheme.brown),
     );
   }
 }
