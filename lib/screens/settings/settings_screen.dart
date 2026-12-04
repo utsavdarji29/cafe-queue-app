@@ -119,6 +119,9 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _saveChange('sms_enabled', value, value ? 'Notifications turned on' : 'Notifications turned off', () => _smsEnabled = old);
   }
 
+  /// Channels a café can pick now. SMS waits for DLT approval; add 'sms' and 'both' back when it is approved.
+  static const Set<String> _availableChannels = {'whatsapp'};
+
   void _setChannel(String value, String label) {
     final old = _notificationChannel;
     if (value == old) return;
@@ -244,12 +247,16 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     );
   }
 
+  /// One channel row; a channel that is not available yet is greyed out, cannot be tapped and says "Coming soon".
   Widget _channelOption(String value, IconData icon, String title, String subtitle) {
+    final available = _availableChannels.contains(value);
     final selected = _notificationChannel == value;
     return InkWell(
-      onTap: () => _setChannel(value, title),
+      onTap: available ? () => _setChannel(value, title) : null,
       borderRadius: BorderRadius.circular(10),
-      child: Container(
+      child: Opacity(
+        opacity: available ? 1 : 0.5,
+        child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
@@ -262,7 +269,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: selected ? AppTheme.brownDark : Colors.black87)),
-            Text(subtitle, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+            Text(available ? subtitle : 'Coming soon', style: const TextStyle(color: Colors.grey, fontSize: 12)),
           ])),
           Icon(
             selected ? Icons.radio_button_checked : Icons.radio_button_off,
@@ -270,6 +277,7 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
             color: selected ? AppTheme.brown : Colors.grey,
           ),
         ]),
+        ),
       ),
     );
   }
