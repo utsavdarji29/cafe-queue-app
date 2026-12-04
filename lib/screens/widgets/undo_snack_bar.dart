@@ -1,27 +1,31 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
+import 'qe_ui.dart';
 import 'shared.dart';
 
-/// Large "#5 called · Message to guest in 8s · UNDO" bar after Call, Cancel or No-show in the queue
-/// list, so a mistaken tap can be fixed in one tap.
+/// The design's dark Undo toast ("#5 marked as called. · Undo") after an owner action, so a mistaken
+/// tap can be fixed in one tap. A caramel bar along the bottom shrinks over the time it stays.
 ///
-/// The server holds the guest's WhatsApp/SMS until the bar closes, so an UNDO tapped while the bar is
+/// The server holds the guest's WhatsApp/SMS until the toast closes, so an Undo tapped while it is
 /// visible means the guest gets no message at all.
 class UndoSnackBar {
   UndoSnackBar._();
 
-  /// How long the bar stays when the server does not say (older servers).
+  /// How long the toast stays when the server does not say (older servers).
   static const Duration defaultVisibleFor = Duration(seconds: 10);
 
-  /// Shows [message] with a big UNDO button that runs [onUndo].
+  /// Shows [message] with an Undo pill that runs [onUndo].
   ///
-  /// [visibleFor] is the server's undo window. With [messageHoldSeconds] the bar counts down to the
+  /// [visibleFor] is the server's undo window. With [messageHoldSeconds] the toast counts down to the
   /// guest's message; without it (the cafe sends no messages) it simply asks "Was this a mistake?".
   /// If the guest was already changed (for example restored from the detail screen), it says so calmly.
   /// Takes the messenger (read before the action) because the card may be rebuilt away after it.
+  ///
+  /// A floating snack bar of the screen's Scaffold, so it sits just above the bottom dock.
   static void show(
     ScaffoldMessengerState messenger, {
     required String message,
@@ -29,54 +33,125 @@ class UndoSnackBar {
     Duration? visibleFor,
     int? messageHoldSeconds,
   }) {
-    // The bar takes the toast's place at the bottom, so the two never overlap.
+    final duration = visibleFor ?? defaultVisibleFor;
+
+    Future<void> undo() async {
+      messenger.hideCurrentSnackBar();
+      String reply;
+      try {
+        await onUndo();
+        reply = messageHoldSeconds != null
+            ? 'Undone. Guest is back, no message sent.'
+            : 'Undone. Guest is back in place.';
+      } catch (_) {
+        reply = 'This guest was already updated.';
+      }
+      if (messenger.mounted) AppSnackBar.success(messenger.context, reply);
+    }
+
+    // The toast takes the small toast's place at the bottom, so the two never overlap.
     AppSnackBar.dismiss();
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        duration: visibleFor ?? defaultVisibleFor,
+        duration: duration,
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppTheme.brownDark,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-        padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        content: Row(children: [
-          const Icon(Icons.undo_rounded, color: AppTheme.amber, size: 24),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(message, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 2),
-              _UndoHint(messageHoldSeconds: messageHoldSeconds),
-            ]),
-          ),
-          const SizedBox(width: 8),
-          ElevatedButton(
-            onPressed: () async {
-              messenger.hideCurrentSnackBar();
-              try {
-                await onUndo();
-                AppSnackBar.success(messenger.context, messageHoldSeconds != null
-                    ? 'Undone. Guest is back, no message sent.'
-                    : 'Undone. Guest is back in place.');
-              } catch (_) {
-                AppSnackBar.info(messenger.context, 'This guest was already updated.');
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.amber,
-              foregroundColor: AppTheme.brownDark,
-              minimumSize: const Size(72, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-            ),
-            child: const Text('UNDO', style: TextStyle(fontWeight: FontWeight.w800)),
-          ),
-        ]),
+        elevation: 12,
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 18),
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: AppTheme.darkSurface),
+        ),
+        content: _UndoToast(
+          message: message,
+          duration: duration,
+          messageHoldSeconds: messageHoldSeconds,
+          onUndo: undo,
+          onClose: messenger.hideCurrentSnackBar,
+        ),
       ));
   }
 }
 
-/// Second line of the bar: a live countdown to the guest's message, or "Was this a mistake?".
+class _UndoToast extends StatelessWidget {
+  const _UndoToast({
+    required this.message,
+    required this.duration,
+    required this.messageHoldSeconds,
+    required this.onUndo,
+    required this.onClose,
+  });
+
+  final String message;
+  final Duration duration;
+  final int? messageHoldSeconds;
+  final VoidCallback onUndo;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(children: [
+          const Icon(LucideIcons.checkCircle2, size: 16, color: AppTheme.amber),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.sans(12.5, weight: FontWeight.w600, color: Colors.white)),
+              const SizedBox(height: 2),
+              _UndoHint(messageHoldSeconds: messageHoldSeconds),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Semantics(
+            button: true,
+            label: 'Undo',
+            excludeSemantics: true,
+            child: QePressable(
+              onTap: onUndo,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(color: AppTheme.amber, borderRadius: BorderRadius.circular(12)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(LucideIcons.rotateCcw, size: 14, color: AppTheme.ink),
+                  const SizedBox(width: 4),
+                  Text('Undo', style: AppTheme.sans(12, weight: FontWeight.w800, color: AppTheme.ink)),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          IconButton(
+            tooltip: 'Close',
+            onPressed: onClose,
+            visualDensity: VisualDensity.compact,
+            icon: Icon(LucideIcons.x, size: 16, color: Colors.white.withValues(alpha: 0.6)),
+          ),
+        ]),
+      ),
+      // Shrinks from full width to nothing over the time the toast stays.
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 1, end: 0),
+        duration: duration,
+        builder: (_, v, _) => Container(
+          height: 3,
+          color: AppTheme.darkSurface,
+          alignment: Alignment.centerLeft,
+          child: FractionallySizedBox(widthFactor: v, child: Container(color: AppTheme.amber)),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Second line of the toast: a live countdown to the guest's message, or "Was this a mistake?".
 class _UndoHint extends StatefulWidget {
   const _UndoHint({required this.messageHoldSeconds});
 
@@ -114,14 +189,16 @@ class _UndoHintState extends State<_UndoHint> {
     if (widget.messageHoldSeconds == null) {
       text = 'Was this a mistake?';
     } else if (_secondsLeft > 0) {
-      text = 'Message to guest in ${_secondsLeft}s · Was this a mistake?';
+      text = 'Message to guest in ${_secondsLeft}s';
     } else {
       text = 'Message is being sent to the guest';
     }
 
     return Text(
       text,
-      style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 12, fontFeatures: const [FontFeature.tabularFigures()]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTheme.mono(11, weight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.6)),
     );
   }
 }

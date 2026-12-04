@@ -1,41 +1,75 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// Design tokens
+/// QueueEasy design tokens ("Copper Espresso").
 ///
-/// Warm Cream    #FAF8F5 — primary canvas & card backgrounds
-/// Deep Charcoal #2D2420 — headings + high-contrast body text
-/// Cafe Brown    #6F4E37 — AppBar, buttons, interactive brand elements
-/// Accent Amber  #E8A045 — highlights, status indicators, logo dot
-/// Earthy Tan    #F5EDE6 — secondary panels, splash background, borders
+/// The older names (cream, brown, brownDark…) are kept so every screen picks up the new palette;
+/// new code can use the design names (ink, body, muted, sand, border, accentSoft, darkSurface).
 ///
-/// Font: Manrope for everything — crisp and compact, with very clear digits for busy queue lists.
-///   Headings  — Manrope ExtraBold, slightly tight  (AppTheme.serif, kept for its call sites)
-///   Body text — Manrope                             (AppTheme.sans and the app default)
-///   Numbers   — Manrope Bold, tabular figures       (AppTheme.mono: tokens, counts, wait times)
+/// Font: Manrope everywhere (400–800); numbers use tabular figures.
 class AppTheme {
-  // ── Color tokens (same palette as the QueueEasy website) ──────────────────
-  // Espresso #22150E · Roast #985A1C · Caramel #D08A3F · Latte #EAD9C4 · Cream #FBF7F1
-  static const Color cream      = Color(0xFFFBF7F1); // Cream — page background
-  static const Color creamShade = Color(0xFFF4E7D8); // light latte — soft panels, icon boxes
-  static const Color latte      = Color(0xFFEAD9C4); // Latte — borders, dividers
-  static const Color brown      = Color(0xFF985A1C); // Roast — buttons, links, active states
-  static const Color brownDark  = Color(0xFF22150E); // Espresso — headings, main text, dark bars
-  static const Color amber      = Color(0xFFD08A3F); // Caramel — highlights, accents
-  static const Color textBody   = Color(0xFF5A4637); // body text
-  static const Color textMuted  = Color(0xFF6E5A4B); // captions, secondary text
-  static const Color success    = Color(0xFF2F7D4F);
-  static const Color error      = Color(0xFFC62828);
+  // ── Core palette ───────────────────────────────────────────────────────────
+  static const Color cream       = Color(0xFFFAF6F0); // bgPage — page background (oat)
+  static const Color creamShade  = Color(0xFFF2E9DE); // sand — inputs, icon tiles, cream buttons
+  static const Color latte       = Color(0xFFE6D9CA); // border — every hairline
+  static const Color brown       = Color(0xFFB85D28); // primary (copper) — buttons, links, active
+  static const Color brownHover  = Color(0xFF9C4B1D); // primary pressed
+  static const Color brownDark   = Color(0xFF1B1310); // bgDark / ink — hero, nav, main text
+  static const Color darkSurface = Color(0xFF2A1E19); // surfaces on dark
+  static const Color amber       = Color(0xFFE2954B); // accent (caramel) — highlights, FAB
+  static const Color accentSoft  = Color(0xFFFBEAD6); // soft caramel tiles, selected items
+  static const Color textBody    = Color(0xFF57453A); // body text
+  static const Color textMuted   = Color(0xFF968478); // captions, icons
+  static const Color success     = Color(0xFF15803D);
+  static const Color error       = Color(0xFFDC2626);
+
+  // Design names (same values).
+  static const Color ink    = brownDark;
+  static const Color body   = textBody;
+  static const Color muted  = textMuted;
+  static const Color sand   = creamShade;
+  static const Color border = latte;
+
+  /// Inactive bottom-menu icon and label.
+  static const Color navInactive = Color(0xFFA8A29E);
 
   /// Backward-compat alias.
   static const Color brownLite = creamShade;
 
-  /// Dark espresso header (top bars, Dashboard and Profile headers), as on the website's dark buttons.
-  static const LinearGradient headerGradient = LinearGradient(
-    begin: Alignment.topLeft,
-    end: Alignment.bottomRight,
-    colors: [Color(0xFF3A2418), Color(0xFF1C110B)],
-  );
+  /// Dark hero (Dashboard, Profile): flat espresso in this design.
+  static const LinearGradient headerGradient = LinearGradient(colors: [brownDark, brownDark]);
+
+  // ── Status colours (fixed, not themed) ─────────────────────────────────────
+  static const Color blueBg = Color(0xFFDBEAFE), blue = Color(0xFF2563EB), blueText = Color(0xFF1D4ED8);
+  static const Color greenBg = Color(0xFFDCFCE7), green = Color(0xFF15803D);
+  static const Color amberBg = Color(0xFFFEF3C7), amberText = Color(0xFFB45309), amberNumber = Color(0xFFD97706);
+  static const Color redBg = Color(0xFFFEE2E2), redSoft = Color(0xFFFEF2F2), red = Color(0xFFDC2626), redText = Color(0xFFB91C1C);
+  static const Color violetBg = Color(0xFFEDE9FE), violet = Color(0xFF7C3AED), violetText = Color(0xFF6D28D9);
+
+  // ── Geometry ───────────────────────────────────────────────────────────────
+  static const double cardRadius   = 22;
+  static const double buttonRadius = 14;
+  static const double heroRadius   = 28;
+
+  // ── Shadows ────────────────────────────────────────────────────────────────
+  /// Soft card shadow (0 4 14 -6 rgba(15,23,42,.06)).
+  static const List<BoxShadow> cardShadow = [
+    BoxShadow(offset: Offset(0, 4), blurRadius: 14, spreadRadius: -6, color: Color(0x0F0F172A)),
+  ];
+
+  /// Raised card shadow (0 8 24 -10 rgba(27,19,16,.08)).
+  static const List<BoxShadow> raisedShadow = [
+    BoxShadow(offset: Offset(0, 8), blurRadius: 24, spreadRadius: -10, color: Color(0x141B1310)),
+  ];
+
+  /// The standard white card: radius 22, 1px border, soft shadow.
+  static BoxDecoration card({Color color = Colors.white, List<BoxShadow>? shadow = cardShadow, double radius = cardRadius}) =>
+      BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: border),
+        boxShadow: shadow,
+      );
 
   // ── Layout tokens ──────────────────────────────────────────────────────────
   /// Minimum height of the big brown header on the Dashboard and Profile tabs (below the status
@@ -63,7 +97,8 @@ class AppTheme {
         fontSize:      size,
         fontWeight:    weight,
         color:         color,
-        letterSpacing: letterSpacing ?? _headingLetterSpacing,
+        // tracking-tight (-0.025em) as in the design
+        letterSpacing: letterSpacing ?? size * -0.025,
         height:        height,
       );
 
@@ -127,104 +162,77 @@ class AppTheme {
       titleLarge:    GoogleFonts.manrope(fontWeight: FontWeight.w800, color: brownDark, fontSize: 20, letterSpacing: _headingLetterSpacing),
     );
 
+    final r14 = BorderRadius.circular(buttonRadius);
+    OutlineInputBorder outline(Color c, [double w = 1]) =>
+        OutlineInputBorder(borderRadius: r14, borderSide: BorderSide(color: c, width: w));
+
     return base.copyWith(
       textTheme: textTheme,
 
-      // ── AppBar ─────────────────────────────────────────────────────────────
+      // ── Header (design PageHeader): oat background, ink title, hairline below ──
       appBarTheme: AppBarTheme(
-        backgroundColor: brownDark,
-        foregroundColor: cream,
+        backgroundColor: cream.withValues(alpha: 0.96),
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: ink,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: false,
+        shape: const Border(bottom: BorderSide(color: border)),
         titleTextStyle: GoogleFonts.manrope(
-          color:         cream,
-          fontSize:      19,
-          fontWeight:    FontWeight.w800,
-          letterSpacing: _headingLetterSpacing,
-        ),
-        iconTheme:        const IconThemeData(color: cream),
-        actionsIconTheme: const IconThemeData(color: cream),
+          color: ink, fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+        iconTheme:        const IconThemeData(color: ink),
+        actionsIconTheme: const IconThemeData(color: ink),
       ),
 
-      // ── Buttons ────────────────────────────────────────────────────────────
-      // Manrope inherited from fontFamily; we just set weight + spacing.
+      // ── Buttons: primary copper (h50, radius 14), secondary white with border ──
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: brown,
           foregroundColor: Colors.white,
-          minimumSize:     const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          disabledBackgroundColor: brown.withValues(alpha: 0.5),
+          disabledForegroundColor: Colors.white,
+          minimumSize: const Size(double.infinity, 50),
+          shape: RoundedRectangleBorder(borderRadius: r14),
           elevation: 0,
-          textStyle: TextStyle(
-            fontFamily:    _manrope,
-            fontSize:      15,
-            fontWeight:    FontWeight.w600,
-            letterSpacing: 0.3,
-          ),
+          shadowColor: const Color(0x591B1310),
+          textStyle: GoogleFonts.manrope(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: brown,
-          side:            const BorderSide(color: Color(0xFFCDB89E), width: 1.5),
-          minimumSize:     const Size(double.infinity, 52),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          textStyle: TextStyle(
-            fontFamily:    _manrope,
-            fontSize:      15,
-            fontWeight:    FontWeight.w600,
-            letterSpacing: 0.2,
-          ),
+          backgroundColor: Colors.white,
+          side: const BorderSide(color: border),
+          minimumSize: const Size(double.infinity, 50),
+          shape: RoundedRectangleBorder(borderRadius: r14),
+          textStyle: GoogleFonts.manrope(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ),
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          textStyle: TextStyle(
-            fontFamily:    _manrope,
-            fontSize:      14,
-            fontWeight:    FontWeight.w600,
-            letterSpacing: 0.1,
-          ),
+          foregroundColor: brown,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: GoogleFonts.manrope(fontSize: 13, fontWeight: FontWeight.w700),
         ),
       ),
 
-      // ── Inputs ─────────────────────────────────────────────────────────────
+      // ── Inputs: sand fill, 14 radius, hairline border, no focus ring ──────────
       inputDecorationTheme: InputDecorationTheme(
-        filled:      true,
-        fillColor:   Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFE0D5CC)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xFFE0D5CC)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: brown, width: 1.5),
-        ),
-        errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: error),
-        ),
-        focusedErrorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: error, width: 1.5),
-        ),
-        hintStyle: TextStyle(
-          fontFamily: _manrope,
-          color:      brown.withValues(alpha: 0.4),
-          fontSize:   14,
-        ),
-        labelStyle: TextStyle(
-          fontFamily: _manrope,
-          color:      const Color(0xFF8A6650),
-          fontSize:   14,
-        ),
+        filled: true,
+        fillColor: sand,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        border: outline(border),
+        enabledBorder: outline(border),
+        focusedBorder: outline(brown.withValues(alpha: 0.45)),
+        errorBorder: outline(error),
+        focusedErrorBorder: outline(error),
+        hintStyle: GoogleFonts.manrope(color: muted, fontSize: 14, fontWeight: FontWeight.w500),
+        labelStyle: GoogleFonts.manrope(color: body, fontSize: 14),
+        prefixIconColor: muted,
+        suffixIconColor: muted,
+        errorStyle: GoogleFonts.manrope(color: error, fontSize: 12, fontWeight: FontWeight.w500),
       ),
 
       // ── Cards ──────────────────────────────────────────────────────────────
@@ -232,73 +240,59 @@ class AppTheme {
         color: Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: Color(0xFFEDE0D4), width: 1),
+          borderRadius: BorderRadius.circular(cardRadius),
+          side: const BorderSide(color: border),
         ),
         margin: const EdgeInsets.symmetric(vertical: 6),
       ),
 
-      // ── Chips ──────────────────────────────────────────────────────────────
+      // ── Chips (filter pills) ───────────────────────────────────────────────
       chipTheme: ChipThemeData(
         backgroundColor: Colors.white,
-        selectedColor:   creamShade,
-        side: const BorderSide(color: Color(0xFFE0D5CC)),
-        labelStyle: TextStyle(
-          fontFamily: _manrope,
-          fontSize:   12,
-          fontWeight: FontWeight.w500,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        selectedColor: brown,
+        side: const BorderSide(color: border),
+        labelStyle: GoogleFonts.manrope(fontSize: 12.5, fontWeight: FontWeight.w700, color: body),
+        shape: const StadiumBorder(),
       ),
 
-      // ── Bottom nav ─────────────────────────────────────────────────────────
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor:  Colors.white,
-        // No pill behind the active tab; its filled icon and bold brown label mark it.
-        indicatorColor:   Colors.transparent,
-        // GoogleFonts.manrope loads the exact weight; a plain fontFamily only has the regular one.
-        labelTextStyle: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return GoogleFonts.manrope(
-              fontSize:   11,
-              fontWeight: FontWeight.w700,
-              color:      brown,
-            );
-          }
-          return GoogleFonts.manrope(
-            fontSize:   11,
-            fontWeight: FontWeight.w500,
-            color:      brown.withValues(alpha: 0.55),
-          );
-        }),
-        iconTheme: WidgetStateProperty.resolveWith((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(color: brown, size: 22);
-          }
-          return IconThemeData(color: brown.withValues(alpha: 0.5), size: 22);
-        }),
+      // ── Switch (design toggle: copper on, border-colour off, white thumb) ────
+      switchTheme: SwitchThemeData(
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
+        trackColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? brown : border),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      ),
+
+      // ── Slider (6px track, copper thumb with white ring) ─────────────────────
+      sliderTheme: const SliderThemeData(
+        trackHeight: 6,
+        activeTrackColor: brown,
+        inactiveTrackColor: border,
+        thumbColor: brown,
+        overlayColor: Color(0x1FB85D28),
       ),
 
       // ── Misc ───────────────────────────────────────────────────────────────
-      dividerTheme: const DividerThemeData(color: Color(0xFFEDE0D4), space: 1),
+      dividerTheme: const DividerThemeData(color: border, space: 1),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        contentTextStyle: TextStyle(fontFamily: _manrope, fontSize: 14),
+        backgroundColor: brownDark,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        contentTextStyle: GoogleFonts.manrope(fontSize: 12.5, fontWeight: FontWeight.w600, color: Colors.white),
       ),
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        titleTextStyle: GoogleFonts.manrope(
-          fontSize:      18,
-          fontWeight:    FontWeight.w800,
-          color:         brownDark,
-          letterSpacing: _headingLetterSpacing,
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(cardRadius),
+          side: const BorderSide(color: border),
         ),
-        contentTextStyle: TextStyle(
-          fontFamily: _manrope,
-          fontSize:   14,
-          color:      brownDark.withValues(alpha: 0.75),
-        ),
+        titleTextStyle: GoogleFonts.manrope(fontSize: 18, fontWeight: FontWeight.w800, color: ink),
+        contentTextStyle: GoogleFonts.manrope(fontSize: 13, color: body, height: 1.6),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
       ),
       progressIndicatorTheme: const ProgressIndicatorThemeData(color: brown),
     );

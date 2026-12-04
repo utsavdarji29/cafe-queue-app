@@ -42,6 +42,9 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
+  # Icon set used by the QueueEasy design (lucide)
+  lucide_icons_flutter: ^3.1.15
+
   # Branded splash screen
   flutter_native_splash: ^2.4.4
   package_info_plus: ^9.0.1

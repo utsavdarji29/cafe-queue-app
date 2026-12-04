@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_native_splash/flutter_native_splash.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -12,6 +13,14 @@ void main() {
   FlutterNativeSplash.preserve(widgetsBinding: binding);
   // Manrope ships in assets/fonts; never download it at runtime.
   GoogleFonts.config.allowRuntimeFetching = false;
+  // Draw under a transparent status bar, so each page's own background (oat or the dark hero)
+  // reaches the top edge; pages set light or dark status icons themselves.
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: Brightness.dark,
+    systemNavigationBarColor: Colors.transparent,
+  ));
   runApp(const ProviderScope(child: CafeQueueApp()));
 }
 
