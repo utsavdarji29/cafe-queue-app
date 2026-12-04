@@ -38,11 +38,6 @@ class NotificationDetailSheet extends StatelessWidget {
           route: '/profile',
           icon: Icons.storefront_outlined,
         ),
-        OwnerNotificationCategory.security => (
-          label: 'Change password',
-          route: '/change-password',
-          icon: Icons.key_outlined,
-        ),
         _ => null,
       };
 

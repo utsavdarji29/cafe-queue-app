@@ -5,7 +5,6 @@ import '../providers/auth_provider.dart';
 import '../screens/widgets/live_refresh.dart';
 import '../screens/widgets/shared.dart';
 import '../screens/splash/splash_screen.dart';
-import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
@@ -17,7 +16,6 @@ import '../screens/queue/queue_history_screen.dart';
 import '../screens/qr_code/qr_code_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/profile/profile_screen.dart';
-import '../screens/profile/change_password_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   // One router for the whole session: a login or logout re-runs the redirect instead of building a
@@ -45,7 +43,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final authState  = authAsync.valueOrNull;
       final isAuth     = authState?.status == AuthStatus.authenticated;
       final onSplash   = state.matchedLocation == '/splash';
-      final onAuthPage = ['/login', '/register', '/forgot-password'].contains(state.matchedLocation);
+      final onAuthPage = ['/login', '/register'].contains(state.matchedLocation);
 
       // SplashScreen handles its own timed navigation — don't auto-redirect
       if (onSplash) return null;
@@ -57,7 +55,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash',    builder: (_, _) => const SplashScreen()),
       GoRoute(path: '/login',           builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/register',        builder: (_, _) => const RegisterScreen()),
-      GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
       // Bottom-menu tabs switch instantly. The default page animation slides the whole screen
       // in from the side, which showed a gap beside the top bar while moving between tabs.
       GoRoute(path: '/dashboard', pageBuilder: (_, state) => _buildTabPage(state, const DashboardScreen())),
@@ -74,7 +71,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/qr-code',         pageBuilder: (_, state) => _buildTabPage(state, const QrCodeScreen())),
       GoRoute(path: '/settings',        builder: (_, _) => const SettingsScreen()),
       GoRoute(path: '/profile',         pageBuilder: (_, state) => _buildTabPage(state, const ProfileScreen())),
-      GoRoute(path: '/change-password', builder: (_, _) => const ChangePasswordScreen()),
     ],
     errorBuilder: (context, state) => Scaffold(
       body: Center(child: Text('Page not found: ${state.uri}')),

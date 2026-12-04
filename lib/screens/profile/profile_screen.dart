@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../config/app_theme.dart';
@@ -10,6 +9,7 @@ import '../../models/cafe_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
+import '../auth/widgets/otp_code_step.dart';
 import '../widgets/shared.dart';
 import 'widgets/profile_skeleton.dart';
 
@@ -214,31 +214,39 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         ],
       ),
     );
-    // A normal sign-out also stops push alerts to this phone.
-    if (confirmed == true) await ref.read(authProvider.notifier).logout(cleanupPushDevice: true);
+    // A normal sign-out also stops push alerts to this phone and ends the session on every phone.
+    if (confirmed == true) await ref.read(authProvider.notifier).logout(cleanupPushDevice: true, endServerSession: true);
   }
 
-  /// Asks for the password, deletes the account on the server, then signs out locally.
+  /// Sends a code to the owner's mobile, asks for it, deletes the account, then signs out locally.
   Future<void> _deleteAccount() async {
-    final password = await showDialog<String>(
-      context: context,
-      builder: (_) => const _DeleteAccountDialog(),
-    );
-    if (password == null || password.isEmpty || !mounted) return;
-
+    final api = ref.read(apiServiceProvider);
     setState(() => _deletingAccount = true);
     try {
-      await ref.read(apiServiceProvider).deleteAccount(currentPassword: password);
+      try {
+        await api.sendAccountDeletionCode();
+      } catch (e) {
+        // 429: a code was sent less than a minute ago and still works.
+        if (readRetryAfterSeconds(e) == null) rethrow;
+      }
+      if (!mounted) return;
+      // No spinner on the row while the owner types the code.
+      setState(() => _deletingAccount = false);
+      final otp = await showDialog<String>(
+        context: context,
+        builder: (_) => const _DeleteAccountDialog(),
+      );
+      if (otp == null || !mounted) return;
+
+      setState(() => _deletingAccount = true);
+      await api.deleteAccount(otp: otp);
       if (!mounted) return;
       // The account no longer exists, so do not make a remote push-token revoke
       // request with the deleted JWT. Local auth state is cleared immediately.
       await ref.read(authProvider.notifier).logout(cleanupPushDevice: false);
     } catch (e) {
       if (!mounted) return;
-      final message = e is DioException && e.response?.data is Map
-          ? ((e.response!.data as Map)['error'] ?? 'Could not delete account.').toString()
-          : 'Could not delete account. Please try again.';
-      AppSnackBar.error(context, message);
+      AppSnackBar.error(context, readAuthErrorMessage(e, 'Could not delete account. Please try again.'));
     } finally {
       if (mounted) setState(() => _deletingAccount = false);
     }
@@ -504,12 +512,6 @@ class _ProfileBodyState extends ConsumerState<_ProfileBody> {
         label: 'Settings',
         borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
         onTap: () => context.push('/settings'),
-      ),
-      _divider(),
-      _accountRow(
-        icon: Icons.lock_outline_rounded,
-        label: 'Change Password',
-        onTap: () => context.push('/change-password'),
       ),
       _divider(),
       _accountRow(icon: Icons.logout_outlined, label: 'Sign Out', danger: true, onTap: _logout),
@@ -954,7 +956,7 @@ class _EditFieldSheetState extends State<_EditFieldSheet> {
   }
 }
 
-/// Asks for the current password before the account is deleted for good.
+/// Asks for the code sent to the owner's mobile before the account is deleted for good.
 class _DeleteAccountDialog extends StatefulWidget {
   const _DeleteAccountDialog();
 
@@ -963,11 +965,11 @@ class _DeleteAccountDialog extends StatefulWidget {
 }
 
 class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  final _passwordController = TextEditingController();
+  final _codeController = TextEditingController();
 
   @override
   void dispose() {
-    _passwordController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -980,14 +982,20 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text('This permanently deletes your cafe account, queue history and customer data. This cannot be undone.'),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+          const Text('Enter the 6-digit code sent to your mobile number.'),
+          const SizedBox(height: 12),
           TextField(
-            controller: _passwordController,
-            obscureText: true,
+            controller: _codeController,
             autofocus: true,
+            keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            maxLength: 6,
             decoration: const InputDecoration(
-              labelText: 'Current password',
-              prefixIcon: Icon(Icons.lock_outline),
+              labelText: 'Verification code',
+              prefixIcon: Icon(Icons.sms_outlined),
+              counterText: '',
             ),
           ),
           const SizedBox(height: 12),
@@ -999,8 +1007,8 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
           onPressed: () {
-            if (_passwordController.text.trim().isEmpty) return;
-            Navigator.pop(context, _passwordController.text);
+            if (_codeController.text.length != 6) return;
+            Navigator.pop(context, _codeController.text);
           },
           child: const Text('Delete permanently'),
         ),

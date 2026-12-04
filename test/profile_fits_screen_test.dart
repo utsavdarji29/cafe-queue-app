@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('every account action is still on the page', (tester) async {
     await _measureProfileScroll(tester, const Size(360, 740));
-    for (final label in ['Settings', 'Change Password', 'Sign Out', 'Delete Account']) {
+    for (final label in ['Settings', 'Sign Out', 'Delete Account']) {
       expect(find.text(label), findsOneWidget);
     }
   });

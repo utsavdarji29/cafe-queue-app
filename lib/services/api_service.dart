@@ -52,7 +52,7 @@ class ApiService {
         }
         if (error.response?.statusCode == 401) {
           // Only treat 401 as "session expired" for protected API calls.
-          // A 401 on /login or /auth/* means wrong credentials — do NOT
+          // A 401 on /auth/* means a wrong code — do NOT
           // trigger logout, which would rebuild the screen and swallow the error toast.
           final path = error.requestOptions.path;
           if (!_isPublicPath(path) && path != '/cafe-push-device') {
@@ -65,7 +65,7 @@ class ApiService {
   }
 
   static bool _isPublicPath(String path) =>
-      path == '/login' || path == '/register' || path.startsWith('/auth/');
+      path == '/register' || path.startsWith('/auth/');
 
   Future<void> updateCafePushDevice(String token, {bool revoke = false}) async {
     await _dio.request<void>(
@@ -95,76 +95,59 @@ class ApiService {
   }
 
   // ── Auth ────────────────────────────────────────────────────────────────────
+  // Owners have no email or password: sign-in, registration and account deletion
+  // all use a 6-digit code sent to the owner's mobile number.
+
+  /// Sends a code to sign in ([purpose] "login") or to register ("register").
+  /// Returns the seconds before another code can be asked for.
+  Future<int> sendOwnerOtp({required String phone, required String purpose}) async {
+    final res = await _dio.post('/auth/otp/send', data: {'phone': phone, 'purpose': purpose});
+    final seconds = (res.data as Map)['resend_after_seconds'];
+    return seconds is int ? seconds : 60;
+  }
+
+  Future<Map<String, dynamic>> loginWithOtp({required String phone, required String otp}) async {
+    final res = await _dio.post('/auth/otp/login', data: {'phone': phone, 'otp': otp});
+    return res.data as Map<String, dynamic>;
+  }
 
   Future<Map<String, dynamic>> register({
     required String cafeName,
     required String managerName,
-    required String email,
-    required String phone,
-    required String password,
-    required String passwordConfirm,
-  }) async {
-    final res = await _dio.post('/register', data: {
-      'cafe_name':        cafeName,
-      'manager_name':     managerName,
-      'email':            email,
-      'phone':            phone,
-      'password':         password,
-      'password_confirm': passwordConfirm,
-    });
-    return res.data as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> login({
-    required String phone,
-    required String password,
-  }) async {
-    final res = await _dio.post('/login', data: {
-      'phone':    phone,
-      'password': password,
-    });
-    return res.data as Map<String, dynamic>;
-  }
-
-  Future<void> forgotPassword({required String phone}) async {
-    await _dio.post('/auth/forgot-password', data: {'phone': phone});
-  }
-
-  Future<void> verifyOtp({required String phone, required String otp}) async {
-    await _dio.post('/auth/verify-otp', data: {'phone': phone, 'otp': otp});
-  }
-
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-    required String passwordConfirm,
-  }) async {
-    await _dio.post('/auth/change-password', data: {
-      'current_password':     currentPassword,
-      'new_password':         newPassword,
-      'new_password_confirm': passwordConfirm,
-    });
-  }
-
-  Future<void> deleteAccount({required String currentPassword}) async {
-    await _dio.delete('/account', data: {
-      'current_password': currentPassword,
-      'confirmation': 'DELETE',
-    });
-  }
-
-  Future<void> resetPassword({
     required String phone,
     required String otp,
-    required String password,
-    required String passwordConfirm,
   }) async {
-    await _dio.post('/auth/reset-password', data: {
-      'phone':            phone,
-      'otp':              otp,
-      'password':         password,
-      'password_confirm': passwordConfirm,
+    final res = await _dio.post('/register', data: {
+      'cafe_name':    cafeName,
+      'manager_name': managerName,
+      'phone':        phone,
+      'otp':          otp,
     });
+    return res.data as Map<String, dynamic>;
+  }
+
+  /// Ends the owner's session on every phone. [token] is sent as given, because
+  /// sign-out clears the saved token at the same time.
+  Future<void> logoutOwner(String token) async {
+    await _dio.post<void>(
+      '/auth/logout',
+      options: Options(
+        headers: {'Authorization': 'Bearer $token'},
+        sendTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 5),
+      ),
+    );
+  }
+
+  /// Sends the code that confirms deleting the account. Returns the seconds before another.
+  Future<int> sendAccountDeletionCode() async {
+    final res = await _dio.post('/account/delete-code');
+    final seconds = (res.data as Map)['resend_after_seconds'];
+    return seconds is int ? seconds : 60;
+  }
+
+  Future<void> deleteAccount({required String otp}) async {
+    await _dio.delete('/account', data: {'otp': otp, 'confirmation': 'DELETE'});
   }
 
   // ── Profile & Logo ──────────────────────────────────────────────────────────

@@ -46,7 +46,7 @@ void main() {
     expect(find.text('Vivan Web Solution Pvt. Ltd.'), findsOneWidget);
     expect(_shownAssets(tester), contains('assets/images/vivan_mark.png'));
     expect(DeveloperCredit.companySite.toString(), 'https://vivanwebsolution.com');
-    // Only the "Sign In as Barista →" row may overflow, because the test font is wider than Manrope.
+    // Only a button row may overflow, because the test font is wider than Manrope.
     final error = tester.takeException();
     expect(error?.toString() ?? 'on the right', contains('on the right'));
   });

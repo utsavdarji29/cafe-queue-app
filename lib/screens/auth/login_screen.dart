@@ -1,12 +1,12 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../config/app_theme.dart';
 import '../../config/indian_mobile.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/providers.dart';
 import '../widgets/shared.dart';
+import 'widgets/otp_code_step.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   /// 0 = Sign In tab, 1 = Create Account tab
@@ -21,24 +21,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     with SingleTickerProviderStateMixin {
   late int _tab;
 
-  // Sign-in form
+  // Sign-in: mobile number, then the code.
   final _loginKey = GlobalKey<FormState>();
   final _loginPhone = TextEditingController();
-  final _loginPass = TextEditingController();
-  bool _loginObscure = true;
-  bool _loginLoading = false;
+  bool _loginSending = false;
+  int? _loginResendAfter;
 
-  // Register form
+  // Register: café details and mobile number, then the code.
   final _regKey = GlobalKey<FormState>();
   final _regCafe = TextEditingController();
   final _regName = TextEditingController();
   final _regPhone = TextEditingController();
-  final _regEmail = TextEditingController();
-  final _regPass = TextEditingController();
-  final _regConfirm = TextEditingController();
-  bool _regObscure = true;
-  bool _regConfirmObscure = true;
-  bool _regLoading = false;
+  bool _regSending = false;
+  int? _regResendAfter;
 
   @override
   void initState() {
@@ -49,71 +44,52 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   @override
   void dispose() {
     _loginPhone.dispose();
-    _loginPass.dispose();
     _regCafe.dispose();
     _regName.dispose();
     _regPhone.dispose();
-    _regEmail.dispose();
-    _regPass.dispose();
-    _regConfirm.dispose();
     super.dispose();
   }
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  Future<void> _signIn() async {
-    if (!_loginKey.currentState!.validate()) return;
-    setState(() => _loginLoading = true);
+  /// Asks the server for a code; returns the seconds before Resend, or null when it failed.
+  /// A 429 means a code was sent less than a minute ago, so the code step still opens.
+  Future<int?> _sendCode(String phone, String purpose) async {
     try {
-      await ref
-          .read(authProvider.notifier)
-          .login(phone: _loginPhone.text.trim(), password: _loginPass.text);
-    } on DioException catch (e) {
-      if (!mounted) return;
-      String msg = 'Login failed. Check your credentials.';
-      final data = e.response?.data;
-      if (data is Map) {
-        msg = (data['error'] ?? data['message'] ?? msg).toString();
-      }
-      _showError(msg);
-    } finally {
-      if (mounted) setState(() => _loginLoading = false);
+      return await ref.read(apiServiceProvider).sendOwnerOtp(phone: phone, purpose: purpose);
+    } catch (e) {
+      final retryAfter = readRetryAfterSeconds(e);
+      if (retryAfter != null) return retryAfter;
+      if (mounted) _showError(readAuthErrorMessage(e, 'Could not send the code. Please try again.'));
+      return null;
     }
   }
 
-  Future<void> _register() async {
-    if (!_regKey.currentState!.validate()) return;
-    setState(() => _regLoading = true);
-    try {
-      await ref
-          .read(authProvider.notifier)
-          .register(
-            cafeName: _regCafe.text.trim(),
-            managerName: _regName.text.trim(),
-            phone: _regPhone.text.trim(),
-            email: _regEmail.text.trim(),
-            password: _regPass.text,
-            passwordConfirm: _regConfirm.text,
-          );
-    } on DioException catch (e) {
-      if (!mounted) return;
-      String msg = 'Registration failed.';
-      final data = e.response?.data;
-      if (data is Map) {
-        if (data['errors'] is Map) {
-          msg = (data['errors'] as Map).values.first.toString();
-        } else {
-          msg = (data['error'] ?? data['message'] ?? msg).toString();
-        }
-      }
-      _showError(msg);
-    } catch (_) {
-      if (!mounted) return;
-      _showError('An unexpected error occurred. Please try again.');
-    } finally {
-      if (mounted) setState(() => _regLoading = false);
-    }
+  Future<void> _sendLoginCode() async {
+    if (!_loginKey.currentState!.validate()) return;
+    setState(() => _loginSending = true);
+    final resendAfter = await _sendCode(_loginPhone.text.trim(), 'login');
+    if (!mounted) return;
+    setState(() {
+      _loginSending = false;
+      _loginResendAfter = resendAfter;
+    });
   }
+
+  Future<void> _sendRegisterCode() async {
+    if (!_regKey.currentState!.validate()) return;
+    setState(() => _regSending = true);
+    final resendAfter = await _sendCode(_regPhone.text.trim(), 'register');
+    if (!mounted) return;
+    setState(() {
+      _regSending = false;
+      _regResendAfter = resendAfter;
+    });
+  }
+
+  /// Resend from the code step: errors (including 429) are shown by the step itself.
+  Future<int> _resendCode(String phone, String purpose) =>
+      ref.read(apiServiceProvider).sendOwnerOtp(phone: phone, purpose: purpose);
 
   void _showError(String msg) => AppSnackBar.error(context, msg);
 
@@ -178,8 +154,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     ),
                   ),
                   child: _tab == 0
-                      ? _buildSignInForm(key: const ValueKey('signin'))
-                      : _buildRegisterForm(key: const ValueKey('register')),
+                      ? (_loginResendAfter == null
+                          ? _buildSignInForm(key: const ValueKey('signin'))
+                          : _buildLoginCodeStep(key: const ValueKey('signin-code')))
+                      : (_regResendAfter == null
+                          ? _buildRegisterForm(key: const ValueKey('register'))
+                          : _buildRegisterCodeStep(key: const ValueKey('register-code'))),
                 ),
 
                 const SizedBox(height: 36),
@@ -214,7 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            'Sign in to access your coffee shop queue console',
+            "Enter your registered mobile number. We'll send you a 6-digit code.",
             style: TextStyle(
               fontSize: 13,
               height: 1.35,
@@ -232,51 +212,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             prefixText: IndianMobile.prefix,
             validator: IndianMobile.validateAccount,
           ),
-          const SizedBox(height: 16),
-          // PASSWORD label + forgot link on same row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const Text(
-                'PASSWORD',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, letterSpacing: 1.4, color: AppTheme.brownDark),
-              ),
-              GestureDetector(
-                onTap: () => context.go('/forgot-password'),
-                child: Text(
-                  'Forgot Password?',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppTheme.brown.withValues(alpha: 0.85)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller:  _loginPass,
-            obscureText: _loginObscure,
-            validator:   (v) => (v == null || v.isEmpty) ? 'Enter your password' : null,
-            style: const TextStyle(fontSize: 14, color: AppTheme.brownDark),
-            decoration: InputDecoration(
-              hintText:   'Min 5 characters',
-              prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppTheme.brown, size: 18),
-              filled:     true,
-              fillColor:  Colors.white.withValues(alpha: 0.92),
-              suffixIcon: IconButton(
-                icon: Icon(
-                  _loginObscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                  color: AppTheme.brown.withValues(alpha: 0.5),
-                  size: 18,
-                ),
-                onPressed: () => setState(() => _loginObscure = !_loginObscure),
-              ),
-            ),
-          ),
           const SizedBox(height: 28),
           _buildCtaButton(
-            label: 'Sign In as Barista',
-            loading: _loginLoading,
-            onTap: _signIn,
+            label: 'Send Code',
+            loading: _loginSending,
+            onTap: _sendLoginCode,
           ),
         ],
       ),
@@ -341,46 +281,47 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             prefixText: IndianMobile.prefix,
             validator: IndianMobile.validate,
           ),
-          const SizedBox(height: 16),
-          _buildField(
-            label: 'EMAIL ADDRESS',
-            ctrl: _regEmail,
-            icon: Icons.mail_outline_rounded,
-            hint: 'barista@yourcafe.com',
-            keyboard: TextInputType.emailAddress,
-            validator: (v) =>
-                (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            label: 'PASSWORD',
-            ctrl: _regPass,
-            icon: Icons.lock_outline_rounded,
-            hint: 'Min 6 characters',
-            obscure: _regObscure,
-            onToggleObscure: () => setState(() => _regObscure = !_regObscure),
-            validator: (v) =>
-                (v == null || v.length < 6) ? 'At least 6 characters' : null,
-          ),
-          const SizedBox(height: 16),
-          _buildField(
-            label: 'CONFIRM PASSWORD',
-            ctrl: _regConfirm,
-            icon: Icons.lock_outline_rounded,
-            hint: 'Repeat password',
-            obscure: _regConfirmObscure,
-            onToggleObscure: () => setState(() => _regConfirmObscure = !_regConfirmObscure),
-            validator: (v) =>
-                v != _regPass.text ? 'Passwords do not match' : null,
-          ),
           const SizedBox(height: 28),
           _buildCtaButton(
-            label: 'Launch Digital Queue',
-            loading: _regLoading,
-            onTap: _register,
+            label: 'Send Code',
+            loading: _regSending,
+            onTap: _sendRegisterCode,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLoginCodeStep({Key? key}) {
+    final phone = _loginPhone.text.trim();
+    return OtpCodeStep(
+      key: key,
+      phone: phone,
+      title: 'Enter Code',
+      verifyLabel: 'Sign In',
+      resendAfterSeconds: _loginResendAfter!,
+      onVerify: (otp) => ref.read(authProvider.notifier).loginWithOtp(phone: phone, otp: otp),
+      onResend: () => _resendCode(phone, 'login'),
+      onChangeNumber: () => setState(() => _loginResendAfter = null),
+    );
+  }
+
+  Widget _buildRegisterCodeStep({Key? key}) {
+    final phone = _regPhone.text.trim();
+    return OtpCodeStep(
+      key: key,
+      phone: phone,
+      title: 'Verify Your Number',
+      verifyLabel: 'Launch Digital Queue',
+      resendAfterSeconds: _regResendAfter!,
+      onVerify: (otp) => ref.read(authProvider.notifier).register(
+        cafeName: _regCafe.text.trim(),
+        managerName: _regName.text.trim(),
+        phone: phone,
+        otp: otp,
+      ),
+      onResend: () => _resendCode(phone, 'register'),
+      onChangeNumber: () => setState(() => _regResendAfter = null),
     );
   }
 
@@ -395,8 +336,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     TextCapitalization capitalize = TextCapitalization.none,
     List<TextInputFormatter>? inputFormatters,
     String? prefixText,
-    bool? obscure,
-    VoidCallback? onToggleObscure,
     String? Function(String?)? validator,
   }) {
     return Column(
@@ -417,7 +356,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           keyboardType: keyboard,
           textCapitalization: capitalize,
           inputFormatters: inputFormatters,
-          obscureText: obscure ?? false,
           validator: validator,
           style: const TextStyle(fontSize: 14, color: AppTheme.brownDark),
           decoration: InputDecoration(
@@ -427,18 +365,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             prefixStyle: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.brown),
             filled: true,
             fillColor: Colors.white.withValues(alpha: 0.92),
-            suffixIcon: onToggleObscure != null
-                ? IconButton(
-                    icon: Icon(
-                      obscure!
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      color: AppTheme.brown.withValues(alpha: 0.5),
-                      size: 18,
-                    ),
-                    onPressed: onToggleObscure,
-                  )
-                : null,
           ),
         ),
       ],

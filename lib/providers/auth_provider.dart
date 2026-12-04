@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'account_status_provider.dart';
 import 'cafe_push_notification_provider.dart';
@@ -39,51 +41,38 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     return AuthState(status: AuthStatus.authenticated, cafeName: cafeName, cafeId: cafeId);
   }
 
-  Future<void> login({required String phone, required String password}) async {
-    // No state change to loading — router reacts to auth state, not loading state.
-    // Button spinner is handled locally by the login screen.
-    final api     = ref.read(apiServiceProvider);
-    final data    = await api.login(phone: phone, password: password);
-    ref.read(accountSuspendedProvider.notifier).state =
-        data['account_status'] == 'suspended';
-    ref.read(suspensionReasonProvider.notifier).state =
-        data['account_status'] == 'suspended' ? ApiService.suspensionReason(data) : null;
-    ref.read(supportDetailsProvider.notifier).state =
-        (data['support'] as Map?)?.cast<String, dynamic>() ?? const {};
-    final storage = ref.read(storageServiceProvider);
-    await storage.saveAuth(
-      token:    data['token'] as String,
-      cafeId:   data['cafe_id'] as int,
-      cafeName: data['cafe_name'] as String,
-    );
-    _invalidateCafeData();
-    state = AsyncValue.data(AuthState(
-      status:   AuthStatus.authenticated,
-      cafeName: data['cafe_name'] as String,
-      cafeId:   data['cafe_id'] as int,
-    ));
+  /// Signs in with the code sent to [phone]. The session lasts until sign-out.
+  Future<void> loginWithOtp({required String phone, required String otp}) async {
+    // No loading state: the router reacts to auth state; the screen shows its own spinner.
+    final data = await ref.read(apiServiceProvider).loginWithOtp(phone: phone, otp: otp);
+    await _startSession(data);
     // On failure, DioException propagates to the caller — state stays unauthenticated.
   }
 
+  /// Creates the café with the registration code sent to [phone] and signs the owner in.
   Future<void> register({
     required String cafeName,
     required String managerName,
-    required String email,
     required String phone,
-    required String password,
-    required String passwordConfirm,
+    required String otp,
   }) async {
-    final api  = ref.read(apiServiceProvider);
-    final data = await api.register(
-      cafeName:        cafeName,
-      managerName:     managerName,
-      email:           email,
-      phone:           phone,
-      password:        password,
-      passwordConfirm: passwordConfirm,
+    final data = await ref.read(apiServiceProvider).register(
+      cafeName:    cafeName,
+      managerName: managerName,
+      phone:       phone,
+      otp:         otp,
     );
-    final storage = ref.read(storageServiceProvider);
-    await storage.saveAuth(
+    await _startSession(data);
+  }
+
+  /// Saves the token from a sign-in or registration answer and publishes the signed-in state.
+  Future<void> _startSession(Map<String, dynamic> data) async {
+    final suspended = data['account_status'] == 'suspended';
+    ref.read(accountSuspendedProvider.notifier).state = suspended;
+    ref.read(suspensionReasonProvider.notifier).state = suspended ? ApiService.suspensionReason(data) : null;
+    ref.read(supportDetailsProvider.notifier).state =
+        (data['support'] as Map?)?.cast<String, dynamic>() ?? const {};
+    await ref.read(storageServiceProvider).saveAuth(
       token:    data['token'] as String,
       cafeId:   data['cafe_id'] as int,
       cafeName: data['cafe_name'] as String,
@@ -94,10 +83,11 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       cafeName: data['cafe_name'] as String,
       cafeId:   data['cafe_id'] as int,
     ));
-    // On failure, DioException propagates to the caller — state stays unauthenticated.
   }
 
-  Future<void> logout({bool cleanupPushDevice = false}) async {
+  /// Signs out on this phone. [endServerSession] (the owner tapped Sign Out) also ends
+  /// the session on every other phone; it is off when the token is already invalid.
+  Future<void> logout({bool cleanupPushDevice = false, bool endServerSession = false}) async {
     if (_loggingOut) return;
     _loggingOut = true;
     try {
@@ -109,11 +99,16 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
       ref.read(supportDetailsProvider.notifier).state = const {};
       state = const AsyncValue.data(AuthState.unauthenticated());
 
+      String? token;
       try {
-        await ref.read(storageServiceProvider).clearAuth();
+        final storage = ref.read(storageServiceProvider);
+        if (endServerSession) token = await storage.getToken();
+        await storage.clearAuth();
       } catch (_) {
         // The in-memory auth state is still cleared below.
       }
+      // Best-effort and not awaited: signing out here must not wait for the network.
+      if (token != null) unawaited(_endServerSession(token));
 
       // Push cleanup is best-effort and must not hold up navigation. It is
       // disabled by default because the account may already have been deleted.
@@ -127,6 +122,13 @@ class AuthNotifier extends AsyncNotifier<AuthState> {
     } finally {
       _loggingOut = false;
     }
+  }
+
+  /// Asks the server to end the owner's sessions; a failure leaves this phone signed out anyway.
+  Future<void> _endServerSession(String token) async {
+    try {
+      await ref.read(apiServiceProvider).logoutOwner(token);
+    } catch (_) {}
   }
 
   /// Prevents Riverpod from showing the previous cafe when another owner logs in.

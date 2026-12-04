@@ -1,4 +1,4 @@
-// Delete Account lives on the Profile screen, after Sign Out, and needs the current password.
+// Delete Account lives on the Profile screen, after Sign Out, and needs a code sent to the owner's mobile.
 import 'package:cafe_queue_app/models/cafe_profile.dart';
 import 'package:cafe_queue_app/models/cafe_settings.dart';
 import 'package:cafe_queue_app/providers/auth_provider.dart';
@@ -13,13 +13,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-/// API double: records the password sent to delete, or fails like the server would.
+/// API double: counts code requests, records the codes sent to delete, or fails like the server would.
 class _DeleteApi implements ApiService {
-  final deletePasswords = <String>[];
+  int codeRequests = 0;
+  final deleteCodes = <String>[];
   String? serverError;
 
+  /// When set, asking for a code answers 429 (a code was sent less than a minute ago).
+  bool codeSentRecently = false;
+
   @override
-  Future<void> deleteAccount({required String currentPassword}) async {
+  Future<int> sendAccountDeletionCode() async {
+    codeRequests++;
+    if (codeSentRecently) {
+      final request = RequestOptions(path: '/account/delete-code');
+      throw DioException(
+        requestOptions: request,
+        response: Response(requestOptions: request, statusCode: 429, data: {'error': 'Please wait', 'retry_after_seconds': 40}),
+      );
+    }
+    return 60;
+  }
+
+  @override
+  Future<void> deleteAccount({required String otp}) async {
     if (serverError != null) {
       final request = RequestOptions(path: '/account');
       throw DioException(
@@ -27,7 +44,7 @@ class _DeleteApi implements ApiService {
         response: Response(requestOptions: request, statusCode: 422, data: {'error': serverError}),
       );
     }
-    deletePasswords.add(currentPassword);
+    deleteCodes.add(otp);
   }
 
   @override
@@ -37,12 +54,16 @@ class _DeleteApi implements ApiService {
 /// Signed-in auth that records logout calls instead of clearing anything.
 class _RecordingAuth extends AuthNotifier {
   final logoutCleanupFlags = <bool>[];
+  final endServerSessionFlags = <bool>[];
 
   @override
   Future<AuthState> build() async => const AuthState(status: AuthStatus.authenticated);
 
   @override
-  Future<void> logout({bool cleanupPushDevice = false}) async => logoutCleanupFlags.add(cleanupPushDevice);
+  Future<void> logout({bool cleanupPushDevice = false, bool endServerSession = false}) async {
+    logoutCleanupFlags.add(cleanupPushDevice);
+    endServerSessionFlags.add(endServerSession);
+  }
 }
 
 void main() {
@@ -69,18 +90,30 @@ void main() {
     expect(find.text('Delete Account'), findsNothing);
   });
 
-  testWidgets('correct password deletes the account and signs out without push cleanup', (tester) async {
+  testWidgets('the code sent to the mobile deletes the account and signs out without push cleanup', (tester) async {
     final api = _DeleteApi();
     final auth = _RecordingAuth();
     await _pumpProfile(tester, api, auth);
 
     await _openDeleteDialog(tester);
-    await tester.enterText(find.byType(TextField), 'secret123');
+    expect(api.codeRequests, 1);
+    expect(find.text('Enter the 6-digit code sent to your mobile number.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '482913');
     await tester.tap(find.text('Delete permanently'));
     await tester.pumpAndSettle();
 
-    expect(api.deletePasswords, ['secret123']);
+    expect(api.deleteCodes, ['482913']);
     expect(auth.logoutCleanupFlags, [false]);
+    expect(auth.endServerSessionFlags, [false]);
+  });
+
+  testWidgets('a code sent less than a minute ago still opens the dialog', (tester) async {
+    final api = _DeleteApi()..codeSentRecently = true;
+    await _pumpProfile(tester, api, _RecordingAuth());
+
+    await _openDeleteDialog(tester);
+
+    expect(find.text('Delete permanently'), findsOneWidget);
   });
 
   testWidgets('Cancel changes nothing', (tester) async {
@@ -89,25 +122,26 @@ void main() {
     await _pumpProfile(tester, api, auth);
 
     await _openDeleteDialog(tester);
-    await tester.enterText(find.byType(TextField), 'secret123');
+    await tester.enterText(find.byType(TextField), '482913');
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    expect(api.deletePasswords, isEmpty);
+    expect(api.deleteCodes, isEmpty);
     expect(auth.logoutCleanupFlags, isEmpty);
   });
 
-  testWidgets('empty password keeps the dialog open and sends nothing', (tester) async {
+  testWidgets('a short code keeps the dialog open and sends nothing', (tester) async {
     final api = _DeleteApi();
     final auth = _RecordingAuth();
     await _pumpProfile(tester, api, auth);
 
     await _openDeleteDialog(tester);
+    await tester.enterText(find.byType(TextField), '123');
     await tester.tap(find.text('Delete permanently'));
     await tester.pumpAndSettle();
 
     expect(find.text('Delete permanently'), findsOneWidget);
-    expect(api.deletePasswords, isEmpty);
+    expect(api.deleteCodes, isEmpty);
     expect(auth.logoutCleanupFlags, isEmpty);
   });
 
@@ -117,7 +151,7 @@ void main() {
     await _pumpProfile(tester, api, auth);
 
     await _openDeleteDialog(tester);
-    await tester.enterText(find.byType(TextField), 'secret123');
+    await tester.enterText(find.byType(TextField), '482913');
     await tester.tap(find.text('Delete permanently'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -141,7 +175,7 @@ Future<void> _pumpProfile(WidgetTester tester, _DeleteApi api, _RecordingAuth au
   await tester.pumpAndSettle();
 }
 
-/// Scrolls to Delete Account and opens the password dialog.
+/// Scrolls to Delete Account, which sends a code and opens the code dialog.
 Future<void> _openDeleteDialog(WidgetTester tester) async {
   final row = find.text('Delete Account');
   await tester.ensureVisible(row);

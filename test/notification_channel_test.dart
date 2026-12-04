@@ -43,6 +43,11 @@ Future<_SettingsApi> _pumpSettings(WidgetTester tester, String channel) async {
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
+  test('a café without a saved channel uses WhatsApp', () {
+    expect(CafeSettings.fromJson(const {}).notificationChannel, 'whatsapp');
+    expect(CafeSettings.fromJson(const {'notification_channel': 'sms'}).notificationChannel, 'sms');
+  });
+
   testWidgets('SMS and Both say "Coming soon" and cannot be picked', (tester) async {
     final api = await _pumpSettings(tester, 'whatsapp');
 

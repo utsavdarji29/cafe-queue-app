@@ -39,7 +39,7 @@ class AccountSuspensionGuard extends ConsumerWidget {
               reason: ref.watch(suspensionReasonProvider),
               support: support,
               onCheckAgain: () => _checkAccountStatus(ref),
-              onSignOut: () => ref.read(authProvider.notifier).logout(cleanupPushDevice: true),
+              onSignOut: () => ref.read(authProvider.notifier).logout(cleanupPushDevice: true, endServerSession: true),
             ),
           ),
       ],

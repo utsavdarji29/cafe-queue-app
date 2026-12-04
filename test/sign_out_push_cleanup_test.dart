@@ -5,10 +5,13 @@ import 'package:cafe_queue_app/models/cafe_profile.dart';
 import 'package:cafe_queue_app/providers/account_status_provider.dart';
 import 'package:cafe_queue_app/providers/auth_provider.dart';
 import 'package:cafe_queue_app/providers/cafe_push_notification_provider.dart';
+import 'package:cafe_queue_app/providers/providers.dart';
 import 'package:cafe_queue_app/providers/queue_provider.dart';
 import 'package:cafe_queue_app/screens/account/account_suspension_guard.dart';
 import 'package:cafe_queue_app/screens/profile/profile_screen.dart';
+import 'package:cafe_queue_app/services/api_service.dart';
 import 'package:cafe_queue_app/services/cafe_push_notification_service.dart';
+import 'package:cafe_queue_app/services/storage_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,12 +20,16 @@ import 'package:google_fonts/google_fonts.dart';
 /// Signed-in auth that records how logout was called instead of clearing anything.
 class _RecordingAuth extends AuthNotifier {
   final List<bool> logoutCleanupFlags = [];
+  final List<bool> endServerSessionFlags = [];
 
   @override
   Future<AuthState> build() async => const AuthState(status: AuthStatus.authenticated);
 
   @override
-  Future<void> logout({bool cleanupPushDevice = false}) async => logoutCleanupFlags.add(cleanupPushDevice);
+  Future<void> logout({bool cleanupPushDevice = false, bool endServerSession = false}) async {
+    logoutCleanupFlags.add(cleanupPushDevice);
+    endServerSessionFlags.add(endServerSession);
+  }
 }
 
 /// Push service that only counts unregister calls (no Firebase or API in tests).
@@ -42,6 +49,31 @@ class _SignedInAuth extends AuthNotifier {
   Future<AuthState> build() async => const AuthState(status: AuthStatus.authenticated);
 }
 
+/// API double that records the tokens sent to end the session.
+class _LogoutApi implements ApiService {
+  final logoutTokens = <String>[];
+
+  @override
+  Future<void> logoutOwner(String token) async => logoutTokens.add(token);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Storage double holding one saved token until sign-out clears it.
+class _TokenStorage implements StorageService {
+  String? token = 'saved-jwt';
+
+  @override
+  Future<String?> getToken() async => token;
+
+  @override
+  Future<void> clearAuth() async => token = null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
 
@@ -55,6 +87,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(auth.logoutCleanupFlags, [true]);
+      expect(auth.endServerSessionFlags, [true]);
     });
 
     testWidgets('profile Sign Out, cancelled: nothing happens', (tester) async {
@@ -87,6 +120,7 @@ void main() {
       await tester.pump();
 
       expect(auth.logoutCleanupFlags, [true]);
+      expect(auth.endServerSessionFlags, [true]);
     });
   });
 
@@ -100,6 +134,40 @@ void main() {
 
       expect(push.unregisterCalls, 1);
       expect(container.read(authProvider).value?.status, AuthStatus.unauthenticated);
+    });
+
+    test('ending the server session sends the saved token, then signs out', () async {
+      final api = _LogoutApi();
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(_SignedInAuth.new),
+        cafePushNotificationProvider.overrideWithValue(_CountingPush()),
+        apiServiceProvider.overrideWithValue(api),
+        storageServiceProvider.overrideWithValue(_TokenStorage()),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(authProvider.future);
+
+      await container.read(authProvider.notifier).logout(cleanupPushDevice: true, endServerSession: true);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(api.logoutTokens, ['saved-jwt']);
+      expect(container.read(authProvider).value?.status, AuthStatus.unauthenticated);
+    });
+
+    test('a 401 sign-out (token already invalid) does not call the server', () async {
+      final api = _LogoutApi();
+      final container = ProviderContainer(overrides: [
+        authProvider.overrideWith(_SignedInAuth.new),
+        apiServiceProvider.overrideWithValue(api),
+        storageServiceProvider.overrideWithValue(_TokenStorage()),
+      ]);
+      addTearDown(container.dispose);
+      await container.read(authProvider.future);
+
+      await container.read(authProvider.notifier).logout();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(api.logoutTokens, isEmpty);
     });
 
     test('without cleanup (deleted account) it signs out without calling push', () async {
