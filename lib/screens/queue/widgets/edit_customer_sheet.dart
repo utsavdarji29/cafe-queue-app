@@ -1,19 +1,19 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../config/indian_mobile.dart';
 import '../../../models/queue_entry.dart';
 import '../../../providers/queue_provider.dart';
+import '../../widgets/qe_ui.dart';
 
-/// Opens the "Edit details" sheet; returns the updated entry, or null when the owner closes it.
+/// Opens the centered "Edit Customer" modal; returns the updated entry, or null when the owner closes it.
 Future<QueueEntry?> showEditCustomerSheet(BuildContext context, QueueEntry entry) {
-  return showModalBottomSheet<QueueEntry>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+  return qeShowModal<QueueEntry>(
+    context,
+    maxWidth: 340,
     builder: (_) => EditCustomerSheet(entry: entry),
   );
 }
@@ -29,8 +29,6 @@ class EditCustomerSheet extends ConsumerStatefulWidget {
 }
 
 class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
-  static const int minParty = 1;
-  static const int maxParty = 20;
   static const int maxNameLength = 100;
 
   final _formKey = GlobalKey<FormState>();
@@ -82,73 +80,85 @@ class _EditCustomerSheetState extends ConsumerState<EditCustomerSheet> {
   @override
   Widget build(BuildContext context) {
     final phoneChanged = _phoneCtrl.text.trim() != IndianMobile.localDigits(widget.entry.phone);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+    // Scrolls when the keyboard leaves little room for the card.
+    return SingleChildScrollView(
       child: Form(
         key: _formKey,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Center(
-            child: Container(width: 40, height: 4, decoration: BoxDecoration(color: const Color(0xFFEAD9C4), borderRadius: BorderRadius.circular(2))),
-          ),
-          const SizedBox(height: 16),
-          Text('Edit details · #${widget.entry.queueNumber}', style: AppTheme.serif(20, weight: FontWeight.w700, color: AppTheme.brownDark)),
-          const SizedBox(height: 4),
-          Text('Token and place in the queue stay the same.', style: AppTheme.sans(13, color: AppTheme.brownDark.withValues(alpha: 0.6))),
-          const SizedBox(height: 18),
-          TextFormField(
-            controller: _nameCtrl,
-            textCapitalization: TextCapitalization.words,
-            maxLength: maxNameLength,
-            validator: (v) => (v == null || v.trim().isEmpty) ? 'Customer name is required' : null,
-            decoration: const InputDecoration(labelText: 'Customer name', prefixIcon: Icon(Icons.person_outline), counterText: ''),
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            controller: _phoneCtrl,
-            keyboardType: TextInputType.number,
-            inputFormatters: IndianMobile.inputFormatters,
-            onChanged: (_) => setState(() => _phoneError = null),
-            validator: IndianMobile.validate,
-            decoration: InputDecoration(
-              prefixText: IndianMobile.prefix,
-              prefixStyle: AppTheme.sans(16, weight: FontWeight.w700, color: AppTheme.brown),
-              labelText: 'Phone number',
-              prefixIcon: const Icon(Icons.phone_outlined),
-              counterText: '',
-              errorText: _phoneError,
-              helperText: phoneChanged ? 'The tracking link will be sent to this new number.' : null,
+          const QeModalHeader(title: 'Edit Customer'),
+          QeLabeledField(
+            label: 'Customer Name',
+            child: TextFormField(
+              controller: _nameCtrl,
+              style: QeInput.text,
+              textCapitalization: TextCapitalization.words,
+              maxLength: maxNameLength,
+              validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter a valid customer name.' : null,
+              decoration: QeInput.decoration(hint: 'Enter customer name', icon: LucideIcons.userRound)
+                  .copyWith(counterText: ''),
             ),
           ),
           const SizedBox(height: 14),
+          QeLabeledField(
+            label: 'Mobile Number',
+            child: TextFormField(
+              controller: _phoneCtrl,
+              style: QeInput.text,
+              keyboardType: TextInputType.number,
+              inputFormatters: IndianMobile.inputFormatters,
+              onChanged: (_) => setState(() => _phoneError = null),
+              validator: IndianMobile.validate,
+              decoration: QeInput.decoration(
+                hint: 'Enter 10-digit mobile number',
+                prefix: '+91',
+                errorText: _phoneError,
+              ).copyWith(
+                helperText: phoneChanged ? 'The tracking link will be sent to this new number.' : null,
+                helperMaxLines: 2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          QeLabeledField(
+            label: 'Party Size',
+            child: QePartyStepper(
+              compact: true,
+              value: _partySize,
+              onChanged: (v) => setState(() => _partySize = v),
+            ),
+          ),
+          if (_saveError != null) ...[
+            const SizedBox(height: 12),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(LucideIcons.triangleAlert, size: 14, color: AppTheme.red),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(_saveError!, style: AppTheme.sans(12, weight: FontWeight.w500, color: AppTheme.red)),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 18),
           Row(children: [
-            Text('Party size', style: AppTheme.sans(14, weight: FontWeight.w600, color: AppTheme.brownDark)),
-            const Spacer(),
-            IconButton.outlined(
-              tooltip: 'Fewer people',
-              onPressed: _partySize > minParty ? () => setState(() => _partySize--) : null,
-              icon: const Icon(Icons.remove, size: 20),
+            Expanded(
+              child: QeButton(
+                label: 'Cancel',
+                variant: QeVariant.secondary,
+                size: QeSize.md,
+                fullWidth: true,
+                onPressed: _saving ? null : () => Navigator.pop(context),
+              ),
             ),
-            SizedBox(
-              width: 48,
-              child: Text('$_partySize', textAlign: TextAlign.center, style: AppTheme.mono(22, weight: FontWeight.w800, color: AppTheme.brown)),
-            ),
-            IconButton.outlined(
-              tooltip: 'More people',
-              onPressed: _partySize < maxParty ? () => setState(() => _partySize++) : null,
-              icon: const Icon(Icons.add, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: QeButton(
+                label: 'Save',
+                size: QeSize.md,
+                fullWidth: true,
+                loading: _saving,
+                onPressed: _save,
+              ),
             ),
           ]),
-          if (_saveError != null) ...[
-            const SizedBox(height: 10),
-            Text(_saveError!, style: const TextStyle(color: AppTheme.error, fontSize: 13)),
-          ],
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                : const Text('Save Changes'),
-          ),
         ]),
       ),
     );

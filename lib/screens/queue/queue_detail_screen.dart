@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/app_theme.dart';
+import '../../config/indian_mobile.dart';
 import '../../models/queue_entry.dart';
+import '../widgets/qe_ui.dart';
 import '../widgets/queue_wait_labels.dart';
 import 'widgets/edit_customer_sheet.dart';
 import '../../providers/queue_provider.dart';
@@ -44,258 +49,158 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     }
   }
 
-  Future<void> _confirmAction({
+  /// Asks first with the design's confirm dialog, then runs [action].
+  Future<void> _confirmThen({
     required String title,
     required String message,
-    required VoidCallback onConfirm,
-    Color color = AppTheme.brown,
+    required String confirmLabel,
+    required Future<QueueEntry> Function() action,
+    bool destructive = false,
   }) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: color,
-              minimumSize: Size.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(title),
-          ),
-        ],
-      ),
+    final ok = await qeConfirm(
+      context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: destructive,
     );
-    if (confirmed == true) onConfirm();
+    if (ok && mounted) await _doAction(action);
+  }
+
+  void _retry() {
+    setState(() {
+      _entryFuture = ref.read(apiServiceProvider).getEntry(widget.entryId);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Queue Entry')),
-      body: FutureBuilder<QueueEntry>(
-        future: _entryFuture,
-        builder: (context, snap) {
-          if (!snap.hasData && !snap.hasError) {
-            return const QueueDetailSkeleton();
-          }
-          if (snap.hasError) {
-            return Center(child: Text('Error: ${snap.error}'));
-          }
-          // During an action the entry stays visible; a thin bar shows progress and taps are blocked.
-          return Stack(
-            children: [
-              AbsorbPointer(absorbing: _actionLoading, child: _body(snap.data!)),
-              if (_actionLoading)
-                const Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: LinearProgressIndicator(minHeight: 3, semanticsLabel: 'Updating queue'),
-                ),
-            ],
-          );
-        },
-      ),
+    return FutureBuilder<QueueEntry>(
+      future: _entryFuture,
+      builder: (context, snap) {
+        final entry = snap.data;
+        return Scaffold(
+          backgroundColor: AppTheme.cream,
+          appBar: QePageHeader(
+            title: 'Queue Details',
+            subtitle: entry == null ? null : '#${entry.queueNumber} · Added at ${_formatTime(entry.createdAt)}',
+          ),
+          body: switch (snap) {
+            _ when snap.hasError => _NotFound(onRetry: _retry),
+            _ when entry == null => const QueueDetailSkeleton(),
+            // During an action the entry stays visible; a thin bar shows progress and taps are blocked.
+            _ => Stack(
+                children: [
+                  AbsorbPointer(absorbing: _actionLoading, child: _body(entry)),
+                  if (_actionLoading)
+                    const Positioned(
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      child: LinearProgressIndicator(minHeight: 3, semanticsLabel: 'Updating queue'),
+                    ),
+                ],
+              ),
+          },
+        );
+      },
     );
   }
 
   Widget _body(QueueEntry entry) {
     return ListView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 64),
       children: [
-        _headerCard(entry),
-        const SizedBox(height: 14),
         // A mistaken Call, Skip, Cancel or No-show can be undone right here, at the top.
         if (entry.canUndoCall || entry.canRestore) ...[
           _mistakeUndoCard(entry),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
         ],
-        _detailsCard(entry),
-        const SizedBox(height: 24),
-        if (entry.isActive) _actionButtons(entry),
-        const SizedBox(height: 20),
+        _infoCard(entry),
+        if (entry.isActive) ...[
+          const SizedBox(height: 16),
+          _actionsCard(entry),
+        ],
       ],
     );
   }
 
-  // ── Rich brown header banner ───────────────────────────────────────────────
+  // ── Info card: dark header + rows ──────────────────────────────────────────
 
-  Widget _headerCard(QueueEntry entry) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppTheme.brown,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brown.withValues(alpha: 0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      // Status sits in the top-right corner, so the card is only as tall as the token badge.
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Queue number badge
-        Container(
-          width: 68,
-          height: 68,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            '#${entry.queueNumber}',
-            style: AppTheme.mono(24, weight: FontWeight.w800, color: Colors.white),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          // Top padding centres the name and phone against the 68 px token badge.
-          child: Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(
-                entry.displayName,
-                style: AppTheme.serif(21, weight: FontWeight.w700, color: Colors.white, height: 1.1),
-              ),
-              const SizedBox(height: 4),
-              // Tap the number or the call icon to open the phone dialler with it.
-              InkWell(
-                onTap: () => _openDialler(entry.phone),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.call, size: 14, color: Colors.white),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      entry.phone,
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.70), fontSize: 13),
-                    ),
-                  ]),
-                ),
-              ),
-            ]),
-          ),
-        ),
-        const SizedBox(width: 10),
-        StatusChip(status: entry.status, onDark: true),
-      ]),
-    );
-  }
-
-  // ── Details card with section label + dividers ────────────────────────────
-
-  Widget _detailsCard(QueueEntry entry) {
+  Widget _infoCard(QueueEntry entry) {
+    final waitingNow = entry.status == 'waiting' || entry.status == 'next';
     final rows = <Widget>[
-      _infoRow(Icons.people_outline, 'Party size',
-          '${entry.partySize} ${entry.partySize == 1 ? "person" : "people"}'),
+      // Tap the number to open the phone dialler with it.
+      _InfoRow(
+        icon: LucideIcons.phone,
+        label: 'Phone',
+        value: _formatPhone(entry.phone),
+        valueColor: AppTheme.brown,
+        onTap: () => _openDialler(entry.phone),
+      ),
+      _InfoRow(icon: LucideIcons.users, label: 'Party Size', value: guestsLabel(entry.partySize)),
+      _InfoRow(icon: LucideIcons.calendarDays, label: 'Added At', value: _formatTime(entry.createdAt)),
+      _InfoRow(icon: LucideIcons.clock, label: 'Waiting Duration', valueWidget: _WaitingDuration(entry: entry)),
       // Same "ahead" and wait range the customer sees on their tracking page.
-      if (entry.isActive) ...[
-        if (entry.groupsAhead != null)
-          _infoRow(Icons.person_outline, 'Ahead', QueueWaitLabels.buildGroupsAhead(entry.groupsAhead!)),
-        if (QueueWaitLabels.buildWaitRange(entry) != null)
-          _infoRow(Icons.schedule_outlined, 'Est. wait', QueueWaitLabels.buildWaitRange(entry)!),
-        if (entry.etaSlower)
-          _infoRow(Icons.hourglass_bottom_outlined, 'Tables', 'Freeing slower than usual'),
-      ],
-      _infoRow(Icons.login_outlined, 'Source',
-          entry.source == 'qr' ? 'QR Scan' : 'Staff Added'),
-      _infoRow(Icons.access_time_outlined, 'Joined at', _formatTime(entry.createdAt)),
+      _InfoRow(
+        icon: LucideIcons.timer,
+        label: 'Estimated Wait',
+        value: waitingNow ? (QueueWaitLabels.buildWaitRange(entry) ?? '—') : '—',
+      ),
+      if (entry.isActive && entry.groupsAhead != null)
+        _InfoRow(icon: LucideIcons.listOrdered, label: 'Ahead', value: QueueWaitLabels.buildGroupsAhead(entry.groupsAhead!)),
+      if (entry.isActive && entry.etaSlower)
+        const _InfoRow(icon: LucideIcons.hourglass, label: 'Tables', value: 'Freeing slower than usual'),
+      _InfoRow(
+        icon: entry.source == 'qr' ? LucideIcons.qrCode : LucideIcons.userPlus,
+        label: 'Source',
+        value: entry.source == 'qr' ? 'QR Scan' : 'Staff Added',
+      ),
       if (entry.calledAt != null)
-        _infoRow(Icons.campaign_outlined, 'Called at', _formatTime(entry.calledAt!)),
+        _InfoRow(icon: LucideIcons.phoneCall, label: 'Called At', value: _formatTime(entry.calledAt!)),
       if (entry.seatedAt != null)
-        _infoRow(Icons.chair_outlined, 'Seated at', _formatTime(entry.seatedAt!)),
+        _InfoRow(icon: LucideIcons.armchair, label: 'Seated At', value: _formatTime(entry.seatedAt!)),
       if (entry.cancelledAt != null)
-        _infoRow(Icons.cancel_outlined, 'Cancelled at', _formatTime(entry.cancelledAt!)),
+        _InfoRow(icon: LucideIcons.xCircle, label: 'Cancelled At', value: _formatTime(entry.cancelledAt!)),
       if (entry.noShowAt != null)
-        _infoRow(Icons.person_off_outlined, 'No-show at', _formatTime(entry.noShowAt!)),
+        _InfoRow(icon: LucideIcons.userX, label: 'No-show At', value: _formatTime(entry.noShowAt!)),
     ];
 
     return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFEAD9C4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brownDark.withValues(alpha: 0.05),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
-          ),
-        ],
+      clipBehavior: Clip.antiAlias,
+      decoration: AppTheme.card(
+        shadow: const [BoxShadow(offset: Offset(0, 10), blurRadius: 28, spreadRadius: -10, color: Color(0x1A0F172A))],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            child: Text(
-              'GUEST DETAILS',
-              style: AppTheme.serif(
-                11,
-                weight: FontWeight.w700,
-                color: AppTheme.brown,
-                letterSpacing: 1.2,
-              ),
-            ),
-          ),
-          const Divider(height: 1, color: Color(0xFFEAD9C4)),
-          ...List.generate(rows.length, (i) => Column(
-            children: [
-              rows[i],
-              if (i < rows.length - 1)
-                const Divider(height: 1, indent: 60, endIndent: 16, color: Color(0xFFF4E7D8)),
-            ],
-          )),
-          const SizedBox(height: 4),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoRow(IconData icon, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-      child: Row(children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: AppTheme.brownLite,
-            borderRadius: BorderRadius.circular(9),
-          ),
-          child: Icon(icon, size: 17, color: AppTheme.brown),
+          color: AppTheme.ink,
+          padding: const EdgeInsets.all(20),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('#${entry.queueNumber}', style: AppTheme.mono(12.5, weight: FontWeight.w800, color: AppTheme.amber)),
+                const SizedBox(height: 2),
+                Text(entry.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.serif(22, color: Colors.white)),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            QeStatusBadge(status: entry.status, medium: true, onDark: true),
+          ]),
         ),
-        const SizedBox(width: 12),
-        Text(
-          label,
-          style: TextStyle(
-            color: AppTheme.brownDark.withValues(alpha: 0.48),
-            fontSize: 13,
-          ),
-        ),
-        const Spacer(),
-        Text(
-          value,
-          style: AppTheme.mono(13, weight: FontWeight.w600, color: AppTheme.brownDark),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(children: [
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) const Divider(height: 1, thickness: 1, color: AppTheme.border),
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 12, bottom: i == rows.length - 1 ? 0 : 12),
+                child: rows[i],
+              ),
+            ],
+          ]),
         ),
       ]),
     );
@@ -312,46 +217,43 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
         _ => '#${entry.queueNumber}',
       };
 
-  /// Clear card at the top: "Was this a mistake? Undo" brings the guest back to the same place.
+  /// Soft card at the top: "Was this a mistake? Undo" brings the guest back to the same place.
   Widget _mistakeUndoCard(QueueEntry entry) {
     final notifier = ref.read(queueProvider.notifier);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFDF0DF),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.amber.withValues(alpha: 0.55)),
+        color: AppTheme.accentSoft,
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        border: Border.all(color: AppTheme.amber.withValues(alpha: 0.45)),
       ),
       child: Row(children: [
-        const Icon(Icons.undo_rounded, color: AppTheme.amber, size: 26),
+        const QeIconTile(icon: LucideIcons.rotateCcw, bg: Colors.white, size: 40, iconSize: 18, radius: 14),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_mistakeTitle(entry), style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.brownDark)),
+            Text(_mistakeTitle(entry), style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.ink)),
             const SizedBox(height: 2),
             Text(
               'Was this a mistake? Undo puts them back in the same place.',
-              style: AppTheme.sans(12, color: AppTheme.brownDark.withValues(alpha: 0.65)),
+              style: AppTheme.sans(12, color: AppTheme.body),
             ),
           ]),
         ),
-        const SizedBox(width: 8),
-        ElevatedButton(
+        const SizedBox(width: 10),
+        QeButton(
+          label: 'Undo',
+          size: QeSize.sm,
+          icon: LucideIcons.undo2,
           onPressed: () => _undoMistake(
             () => entry.canUndoCall ? notifier.undoCall(entry.id) : notifier.restore(entry.id),
           ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppTheme.brown,
-            minimumSize: const Size(76, 42),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-          ),
-          child: const Text('Undo'),
         ),
       ]),
     );
   }
 
-  /// Opens the edit sheet and shows the saved details.
+  /// Opens the edit modal and shows the saved details.
   Future<void> _editDetails(QueueEntry entry) async {
     final updated = await showEditCustomerSheet(context, entry);
     if (updated == null || !mounted) return;
@@ -359,7 +261,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     setState(() {
       _entryFuture = Future.value(updated);
     });
-    AppSnackBar.success(context, 'Details saved for #${updated.queueNumber}.');
+    AppSnackBar.success(context, 'Customer details updated');
   }
 
   /// Runs the undo; if someone already changed the guest, shows the latest state instead of an error.
@@ -383,107 +285,102 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     }
   }
 
-  // ── Action buttons ─────────────────────────────────────────────────────────
+  // ── Actions card ───────────────────────────────────────────────────────────
 
-  Widget _actionButtons(QueueEntry entry) {
+  /// Call for waiting/next, Seat only once called (server rule); No Show, Cancel and Edit while in line;
+  /// Skip for waiting/next.
+  Widget _actionsCard(QueueEntry entry) {
     final notifier = ref.read(queueProvider.notifier);
-    final items = <Widget>[];
+    final inLine = entry.status == 'waiting' || entry.status == 'next';
+    final token = '#${entry.queueNumber}';
 
-    if (entry.canEdit) {
-      items.add(_outlineBtn(
-        label: 'Edit Details',
-        onPressed: () => _editDetails(entry),
-      ));
-    }
-
-    if (entry.status == 'waiting' || entry.status == 'next') {
-      items.add(_outlineBtn(
-        label: 'Call Customer',
-        onPressed: () => _doAction(() async => (await notifier.call(entry.id)).entry),
-      ));
-    }
-
-    if (entry.status == 'called') {
-      items.add(_solidBtn(
-        label: 'Mark as Seated',
-        color: AppTheme.success,
-        onPressed: () => _doAction(() => notifier.seat(entry.id)),
-      ));
-      items.add(_solidBtn(
+    final small = <Widget>[
+      if (entry.canEdit)
+        QeButton(
+          label: 'Edit',
+          icon: LucideIcons.pencil,
+          variant: QeVariant.secondary,
+          size: QeSize.sm,
+          fullWidth: true,
+          onPressed: () => _editDetails(entry),
+        ),
+      QeButton(
         label: 'No Show',
-        color: Colors.orange,
-        onPressed: () => _confirmAction(
-          title: 'No Show',
-          message: 'Mark ${entry.displayName} as no-show?',
-          color: Colors.orange,
-          onConfirm: () => _doAction(() async => (await notifier.noShow(entry.id)).entry),
+        icon: LucideIcons.userX,
+        iconColor: const Color(0xFF7C3AED),
+        variant: QeVariant.secondary,
+        size: QeSize.sm,
+        fullWidth: true,
+        onPressed: () => _confirmThen(
+          title: 'Mark Guest as No Show?',
+          message: '${entry.displayName} ($token) will be recorded as a no show.',
+          confirmLabel: 'Mark No Show',
+          action: () async => (await notifier.noShow(entry.id)).entry,
         ),
-      ));
-    }
-
-    if (entry.status != 'called') {
-      items.add(_outlineBtn(
-        label: 'Skip',
-        onPressed: () => _confirmAction(
-          title: 'Skip',
-          message: 'Skip ${entry.displayName}?',
-          onConfirm: () => _doAction(() => notifier.skip(entry.id)),
-        ),
-      ));
-    }
-
-    items.add(_outlineBtn(
-      label: 'Cancel Entry',
-      color: AppTheme.error,
-      onPressed: () => _confirmAction(
-        title: 'Cancel',
-        message: "Cancel ${entry.displayName}'s entry?",
-        color: AppTheme.error,
+      ),
+      QeButton(
+        label: 'Cancel',
+        icon: LucideIcons.xCircle,
+        variant: QeVariant.destructive,
+        size: QeSize.sm,
+        fullWidth: true,
         // The screen stays open so the "Undo" card is visible if this was a mistake.
-        onConfirm: () => _doAction(() async => (await notifier.cancel(entry.id)).entry),
+        onPressed: () => _confirmThen(
+          title: 'Cancel Customer Queue?',
+          message: "Are you sure you want to cancel ${entry.displayName}'s queue spot ($token)?",
+          confirmLabel: 'Cancel Queue',
+          destructive: true,
+          action: () async => (await notifier.cancel(entry.id)).entry,
+        ),
       ),
-    ));
+    ];
 
-    return Column(
-      children: items
-          .expand((w) => [w, const SizedBox(height: 10)])
-          .toList()
-        ..removeLast(),
-    );
-  }
-
-  Widget _solidBtn({
-    required String label,
-    required VoidCallback onPressed,
-    Color? color,
-  }) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: ElevatedButton(
-        onPressed: onPressed,
-        style: color != null
-            ? ElevatedButton.styleFrom(backgroundColor: color)
-            : null,
-        child: Text(label),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: AppTheme.card(
+        shadow: const [BoxShadow(offset: Offset(0, 6), blurRadius: 18, spreadRadius: -8, color: Color(0x0F0F172A))],
       ),
-    );
-  }
-
-  Widget _outlineBtn({
-    required String label,
-    required VoidCallback onPressed,
-    Color? color,
-  }) {
-    final c = color ?? AppTheme.brown;
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style: OutlinedButton.styleFrom(side: BorderSide(color: c)),
-        child: Text(label, style: TextStyle(color: c)),
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        QeButton(
+          label: 'Call Customer',
+          icon: LucideIcons.phoneCall,
+          fullWidth: true,
+          onPressed: inLine ? () => _doAction(() async => (await notifier.call(entry.id)).entry) : null,
+        ),
+        const SizedBox(height: 10),
+        QeButton(
+          label: 'Mark as Seated',
+          icon: LucideIcons.checkCircle2,
+          variant: QeVariant.caramel,
+          fullWidth: true,
+          onPressed: entry.status == 'called' ? () => _doAction(() => notifier.seat(entry.id)) : null,
+        ),
+        const SizedBox(height: 10),
+        const Divider(height: 1, thickness: 1, color: AppTheme.border),
+        const SizedBox(height: 18),
+        Row(children: [
+          for (var i = 0; i < small.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: small[i]),
+          ],
+        ]),
+        if (inLine) ...[
+          const SizedBox(height: 8),
+          QeButton(
+            label: 'Skip for Now',
+            icon: LucideIcons.skipForward,
+            variant: QeVariant.tertiary,
+            size: QeSize.sm,
+            fullWidth: true,
+            onPressed: () => _confirmThen(
+              title: 'Skip This Guest?',
+              message: '${entry.displayName} ($token) will be skipped. You can restore them later today.',
+              confirmLabel: 'Skip',
+              action: () => notifier.skip(entry.id),
+            ),
+          ),
+        ],
+      ]),
     );
   }
 
@@ -496,10 +393,127 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     }
   }
 
-  String _formatTime(DateTime dt) {
+  /// "+91 98765 43210"; other formats are shown as saved.
+  static String _formatPhone(String phone) {
+    final d = IndianMobile.localDigits(phone);
+    return d.length == 10 ? '+91 ${d.substring(0, 5)} ${d.substring(5)}' : phone;
+  }
+
+  static String _formatTime(DateTime dt) {
     final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
     final m = dt.minute.toString().padLeft(2, '0');
     final a = dt.hour < 12 ? 'AM' : 'PM';
     return '$h:$m $a';
+  }
+}
+
+/// One info row: sand icon tile, muted label, bold value on the right (optionally tappable).
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String? value;
+  final Widget? valueWidget;
+  final Color valueColor;
+  final VoidCallback? onTap;
+
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    this.value,
+    this.valueWidget,
+    this.valueColor = AppTheme.ink,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final row = Row(children: [
+      QeIconTile(icon: icon),
+      const SizedBox(width: 10),
+      Text(label, style: AppTheme.sans(12.5, weight: FontWeight.w600, color: AppTheme.muted)),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: valueWidget ??
+              Text(value ?? '',
+                  textAlign: TextAlign.right,
+                  style: AppTheme.mono(14, weight: FontWeight.w700, color: valueColor)),
+        ),
+      ),
+    ]);
+    return onTap == null ? row : QePressable(onTap: onTap, scale: 0.98, child: row);
+  }
+}
+
+/// Minutes from joining until now (live while in line) or until the guest's last status change.
+class _WaitingDuration extends StatefulWidget {
+  final QueueEntry entry;
+  const _WaitingDuration({required this.entry});
+
+  @override
+  State<_WaitingDuration> createState() => _WaitingDurationState();
+}
+
+class _WaitingDurationState extends State<_WaitingDuration> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTicker();
+  }
+
+  @override
+  void didUpdateWidget(_WaitingDuration old) {
+    super.didUpdateWidget(old);
+    _syncTicker();
+  }
+
+  /// Ticks every 30 s only while the guest is still in line.
+  void _syncTicker() {
+    if (widget.entry.isActive) {
+      _ticker ??= Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
+    } else {
+      _ticker?.cancel();
+      _ticker = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final e = widget.entry;
+    final end = e.isActive ? DateTime.now() : (e.seatedAt ?? e.cancelledAt ?? e.noShowAt ?? e.calledAt ?? DateTime.now());
+    final minutes = end.difference(e.createdAt).inMinutes.clamp(0, 1 << 31);
+    final text = minutes < 60 ? '$minutes min' : '${minutes ~/ 60}h ${minutes % 60}m';
+    return Text(text, style: AppTheme.mono(14, weight: FontWeight.w700, color: AppTheme.ink));
+  }
+}
+
+/// Shown when the entry cannot be loaded (deleted, another cafe's, or offline).
+class _NotFound extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _NotFound({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Customer record not found.', style: AppTheme.sans(14, weight: FontWeight.w600, color: AppTheme.body)),
+          const SizedBox(height: 16),
+          QeButton(label: 'Return to Queue', onPressed: () => context.go('/queue')),
+          const SizedBox(height: 6),
+          QeButton(label: 'Try Again', variant: QeVariant.tertiary, size: QeSize.sm, onPressed: onRetry),
+        ]),
+      ),
+    );
   }
 }
