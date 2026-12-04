@@ -16,7 +16,7 @@ class CafeSettings {
   factory CafeSettings.fromJson(Map<String, dynamic> json) => CafeSettings(
     averageMinutesPerParty: json['average_minutes_per_party'] as int? ?? 10,
     smsEnabled:             json['sms_enabled'] as bool? ?? true,
-    notificationChannel:    json['notification_channel'] as String? ?? 'sms',
+    notificationChannel:    json['notification_channel'] as String? ?? 'whatsapp',
     queueEnabled:           json['queue_enabled'] as bool? ?? true,
     support:                (json['support'] as Map?)?.cast<String, dynamic>() ?? const {},
   );

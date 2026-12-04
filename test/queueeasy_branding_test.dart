@@ -41,6 +41,11 @@ void main() {
     expect(_shownAssets(tester), containsAll(['assets/images/queueeasy_emblem.png', 'assets/images/splash/wordmark.png']));
     expect(find.bySemanticsLabel('QueueEasy'), findsOneWidget);
     expect(find.textContaining('Cafe Queue'), findsNothing);
+    // Footer credit: "Developed by [V] Vivan Web Solution Pvt. Ltd.", a link to the company site.
+    expect(find.text('Developed by '), findsOneWidget);
+    expect(find.text('Vivan Web Solution Pvt. Ltd.'), findsOneWidget);
+    expect(_shownAssets(tester), contains('assets/images/vivan_mark.png'));
+    expect(DeveloperCredit.companySite.toString(), 'https://vivanwebsolution.com');
     // Only the "Sign In as Barista →" row may overflow, because the test font is wider than Manrope.
     final error = tester.takeException();
     expect(error?.toString() ?? 'on the right', contains('on the right'));

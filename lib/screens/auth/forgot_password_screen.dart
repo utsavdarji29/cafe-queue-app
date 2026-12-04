@@ -32,9 +32,10 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
   final _otpFocus = FocusNode();
   String? _otpError;
 
-  // Step 2 — countdown timer (600 s = 10 min)
+  // Step 2 — countdown timer; the server keeps the code valid for 10 minutes.
+  static const int _otpValidSeconds = 10 * 60;
   Timer? _timer;
-  int _secondsLeft = 600;
+  int _secondsLeft = _otpValidSeconds;
 
   // Step 3 — new password
   final _passCtrl    = TextEditingController();
@@ -66,7 +67,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
 
   void _startTimer() {
     _timer?.cancel();
-    _secondsLeft = 60;
+    _secondsLeft = _otpValidSeconds;
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       if (_secondsLeft == 0) {
@@ -286,7 +287,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               style: AppTheme.serif(28, weight: FontWeight.w700, color: AppTheme.brownDark, height: 1.1)),
           const SizedBox(height: 8),
           Text(
-            "Enter your registered phone number. We'll send a 6-digit code via SMS.",
+            "Enter your registered phone number. We'll send a 6-digit code on WhatsApp or SMS, as set for your café.",
             style: TextStyle(fontSize: 13, height: 1.5, color: AppTheme.brown.withValues(alpha: 0.7)),
           ),
           const SizedBox(height: 28),

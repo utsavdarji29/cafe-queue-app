@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../config/app_config.dart';
 import '../../config/app_theme.dart';
 import '../../providers/auth_provider.dart';
@@ -717,7 +718,54 @@ class _AppVersionFooterState extends State<AppVersionFooter> {
             ),
           ],
         ),
+        const SizedBox(height: 6),
+        const DeveloperCredit(),
       ],
+    );
+  }
+}
+
+/// "Developed by [V] Vivan Web Solution Pvt. Ltd." — same credit as the admin panel; opens the company site.
+class DeveloperCredit extends StatelessWidget {
+  const DeveloperCredit({super.key});
+
+  static final Uri companySite = Uri.parse('https://vivanwebsolution.com');
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      link: true,
+      label: 'Developed by Vivan Web Solution Pvt. Ltd.',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: () => launchUrl(companySite, mode: LaunchMode.externalApplication),
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          // Shrinks on narrow phones or large text sizes instead of overflowing.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Developed by ',
+                  style: TextStyle(fontSize: 11, color: AppTheme.brown.withValues(alpha: 0.55), fontWeight: FontWeight.w500),
+                ),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: Image.asset('assets/images/vivan_mark.png', width: 14, height: 14, filterQuality: FilterQuality.high),
+                ),
+                const SizedBox(width: 5),
+                const Text(
+                  'Vivan Web Solution Pvt. Ltd.',
+                  style: TextStyle(fontSize: 11, color: AppTheme.brown, fontWeight: FontWeight.w700),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
