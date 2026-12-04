@@ -20,17 +20,16 @@ NotificationDateSection findDateSection(DateTime createdAt, DateTime now) {
   return NotificationDateSection.earlier;
 }
 
-/// Short relative time for a list row: "Just now", "5m", "3h", "Yesterday", "Mon", "26 Nov".
-String formatRelativeTime(DateTime createdAt, DateTime now) {
+/// Time line of a list card, as in the design: "10:42 AM", "Yesterday, 6:30 PM", "Mon, 6:30 PM",
+/// "26 Nov, 6:30 PM", or "26 Nov 2025" for an earlier year.
+String formatListTime(DateTime createdAt, DateTime now) {
   final local = createdAt.toLocal();
-  final elapsed = now.difference(local);
+  final time = DateFormat.jm().format(local);
   final days = _countCalendarDaysBetween(local, now);
-  if (elapsed.inMinutes < 1) return 'Just now';
-  if (days <= 0 && elapsed.inHours < 1) return '${elapsed.inMinutes}m';
-  if (days <= 0) return '${elapsed.inHours}h';
-  if (days == 1) return 'Yesterday';
-  if (days < 7) return DateFormat.E().format(local);
-  if (local.year == now.year) return DateFormat('d MMM').format(local);
+  if (days <= 0) return time;
+  if (days == 1) return 'Yesterday, $time';
+  if (days < 7) return '${DateFormat.E().format(local)}, $time';
+  if (local.year == now.year) return '${DateFormat('d MMM').format(local)}, $time';
   return DateFormat('d MMM y').format(local);
 }
 

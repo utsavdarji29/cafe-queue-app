@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../config/app_theme.dart';
 import '../../models/cafe_settings.dart';
-import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
+import '../../providers/queue_provider.dart';
+import '../widgets/qe_ui.dart';
 import '../widgets/shared.dart';
 import 'widgets/settings_skeleton.dart';
+import 'widgets/support_contacts.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -16,11 +19,31 @@ class SettingsScreen extends ConsumerWidget {
     final settingsAsync = ref.watch(settingsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      backgroundColor: AppTheme.cream,
+      appBar: const QePageHeader(title: 'Settings', subtitle: 'Manage your cafe and queue preferences.'),
       body: settingsAsync.when(
         loading: () => const SettingsSkeleton(),
-        error:   (e, _) => Center(child: Text('Error: $e')),
-        data:    (settings) => _SettingsForm(settings: settings),
+        error: (_, _) => Padding(
+          padding: const EdgeInsets.all(16),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: QeEmptyCard(
+              icon: LucideIcons.wifiOff,
+              title: 'Could not load settings',
+              message: 'Check your connection and try again.',
+              actions: [
+                QeButton(
+                  label: 'Try again',
+                  variant: QeVariant.secondary,
+                  size: QeSize.sm,
+                  icon: LucideIcons.rotateCw,
+                  onPressed: () => ref.invalidate(settingsProvider),
+                ),
+              ],
+            ),
+          ),
+        ),
+        data: (settings) => _SettingsForm(settings: settings),
       ),
     );
   }
@@ -119,9 +142,6 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     _saveChange('sms_enabled', value, value ? 'Notifications turned on' : 'Notifications turned off', () => _smsEnabled = old);
   }
 
-  /// Channels a café can pick now. SMS waits for DLT approval; add 'sms' and 'both' back when it is approved.
-  static const Set<String> _availableChannels = {'whatsapp'};
-
   void _setChannel(String value, String label) {
     final old = _notificationChannel;
     if (value == old) return;
@@ -134,159 +154,287 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
 
   @override
   Widget build(BuildContext context) {
+    final support = widget.settings.support;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
       children: [
-        _section('Queue'),
-        Card(
-          child: Column(children: [
-            SwitchListTile(
-              title: const Text('Queue enabled', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('When off, customers cannot join via QR code'),
-              value: _queueEnabled,
-              onChanged: _setQueueEnabled,
-              activeThumbColor: AppTheme.brown,
-            ),
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Avg. minutes per party', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    SizedBox(height: 2),
-                    Text('Used to calculate estimated wait times', style: TextStyle(color: Colors.grey, fontSize: 13)),
-                  ])),
-                  Text('$_avgMinutes min', style: AppTheme.mono(16, weight: FontWeight.w700, color: AppTheme.brown)),
-                ]),
-                const SizedBox(height: 8),
-                Slider(
-                  value: _avgMinutes.toDouble(),
-                  min: 1,
-                  max: 60,
-                  divisions: 59,
-                  activeColor: AppTheme.brown,
-                  inactiveColor: AppTheme.brownLite,
-                  onChangeStart: (_) => _avgMinutesAtDragStart = _avgMinutes,
-                  onChanged: (v) => setState(() => _avgMinutes = v.round()),
-                  onChangeEnd: (v) => _saveAvgMinutes(v.round(), _avgMinutesAtDragStart),
-                ),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: const [
-                  Text('1 min', style: TextStyle(color: Colors.grey, fontSize: 11)),
-                  Text('60 min', style: TextStyle(color: Colors.grey, fontSize: 11)),
-                ]),
-              ]),
-            ),
-          ]),
-        ),
+        _SettingsCard(title: 'Queue Settings', children: [
+          _queueStatusRow(),
+          const _Divider(),
+          _avgTimeBlock(),
+        ]),
         const SizedBox(height: 16),
-        _section('Notifications'),
-        Card(
-          child: Column(children: [
-            SwitchListTile(
-              title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w600)),
-              subtitle: const Text('Notify customers automatically on status changes'),
-              value: _smsEnabled,
-              onChanged: _setSmsEnabled,
-              activeThumbColor: AppTheme.brown,
-            ),
-            if (_smsEnabled) ...[
-              const Divider(height: 1),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Send via', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                  const SizedBox(height: 2),
-                  const Text('Choose how customers receive their notifications', style: TextStyle(color: Colors.grey, fontSize: 13)),
-                  const SizedBox(height: 12),
-                  _channelOption('sms', Icons.sms_outlined, 'SMS', 'Text message'),
-                  _channelOption('whatsapp', Icons.chat_outlined, 'WhatsApp', 'Message via WhatsApp'),
-                  _channelOption('both', Icons.forward_to_inbox_outlined, 'Both', 'Send via SMS and WhatsApp'),
-                ]),
-              ),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 28),
-        if (widget.settings.support.isNotEmpty) ...[
-          _section('Help & Support'),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Need help?', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                const SizedBox(height: 8),
-                if (widget.settings.support['phone'] case final String value) _supportRow(context, Icons.phone_outlined, 'Phone', value),
-                if (widget.settings.support['whatsapp'] case final String value) _supportRow(context, Icons.chat_outlined, 'WhatsApp', value),
-                if (widget.settings.support['email'] case final String value) _supportRow(context, Icons.email_outlined, 'Email', value),
-                if (widget.settings.support['hours'] case final String value) _supportRow(context, Icons.schedule_outlined, 'Hours', value, copy: false),
-              ]),
-            ),
-          ),
-          const SizedBox(height: 12),
+        _SettingsCard(title: 'Customer Messages', children: [
+          _customerNotificationsRow(),
+          if (_smsEnabled) ...[
+            const _Divider(),
+            _channelBlock(),
+          ],
+        ]),
+        if (support.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          _SettingsCard(title: 'Support', children: [SupportContactList(support: support)]),
         ],
       ],
     );
   }
 
-  Widget _supportRow(BuildContext context, IconData icon, String label, String value, {bool copy = true}) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      leading: Icon(icon, color: AppTheme.brown),
-      title: Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
-      subtitle: Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
-      trailing: copy ? IconButton(
-        tooltip: 'Copy',
-        icon: const Icon(Icons.copy_outlined, size: 18),
-        onPressed: () {
-          Clipboard.setData(ClipboardData(text: value));
-          AppSnackBar.success(context, '$label copied');
-        },
-      ) : null,
+  Widget _queueStatusRow() {
+    final stateColor = _queueEnabled ? AppTheme.green : AppTheme.red;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Queue Status', style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.ink)),
+            const SizedBox(height: 2),
+            Text.rich(
+              TextSpan(children: [
+                const TextSpan(text: 'Currently '),
+                TextSpan(
+                  text: _queueEnabled ? 'Open' : 'Closed',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: stateColor),
+                ),
+                const TextSpan(text: ' for new guests.'),
+              ]),
+              style: AppTheme.sans(12, color: AppTheme.body),
+            ),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        Text(_queueEnabled ? 'Open' : 'Closed',
+            style: AppTheme.sans(11.5, weight: FontWeight.w700, color: AppTheme.muted)),
+        const SizedBox(width: 8),
+        QeToggle(value: _queueEnabled, onChanged: _setQueueEnabled, semanticLabel: 'Queue status'),
+      ]),
     );
   }
 
-  /// One channel row; a channel that is not available yet is greyed out, cannot be tapped and says "Coming soon".
-  Widget _channelOption(String value, IconData icon, String title, String subtitle) {
-    final available = _availableChannels.contains(value);
-    final selected = _notificationChannel == value;
-    return InkWell(
-      onTap: available ? () => _setChannel(value, title) : null,
-      borderRadius: BorderRadius.circular(10),
-      child: Opacity(
-        opacity: available ? 1 : 0.5,
-        child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.brownLite : Colors.transparent,
-          border: Border.all(color: selected ? AppTheme.brown : Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(children: [
-          Icon(icon, size: 20, color: selected ? AppTheme.brown : Colors.grey),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: selected ? AppTheme.brownDark : Colors.black87)),
-            Text(available ? subtitle : 'Coming soon', style: const TextStyle(color: Colors.grey, fontSize: 12)),
-          ])),
-          Icon(
-            selected ? Icons.radio_button_checked : Icons.radio_button_off,
-            size: 20,
-            color: selected ? AppTheme.brown : Colors.grey,
+  Widget _avgTimeBlock() {
+    final tickStyle = AppTheme.mono(10.5, weight: FontWeight.w600, color: AppTheme.muted);
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const QeIconTile(icon: LucideIcons.timer),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Average Waiting Time', style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.ink)),
+              Text('Minutes per party, used for wait estimates',
+                  style: AppTheme.sans(11, color: AppTheme.muted)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: AppTheme.accentSoft, borderRadius: BorderRadius.circular(999)),
+            child: Text('$_avgMinutes min', style: AppTheme.mono(12, weight: FontWeight.w800, color: AppTheme.ink)),
           ),
         ]),
+        const SizedBox(height: 6),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            trackHeight: 6,
+            activeTrackColor: AppTheme.brown,
+            inactiveTrackColor: AppTheme.border,
+            thumbShape: const _RingThumbShape(),
+            overlayShape: SliderComponentShape.noOverlay,
+            trackShape: const RoundedRectSliderTrackShape(),
+            showValueIndicator: ShowValueIndicator.never,
+            tickMarkShape: SliderTickMarkShape.noTickMark,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Slider(
+              value: _avgMinutes.toDouble(),
+              min: 1,
+              max: 60,
+              divisions: 59,
+              onChangeStart: (_) => _avgMinutesAtDragStart = _avgMinutes,
+              onChanged: (v) => setState(() => _avgMinutes = v.round()),
+              onChangeEnd: (v) => _saveAvgMinutes(v.round(), _avgMinutesAtDragStart),
+            ),
+          ),
         ),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          for (final t in const [1, 20, 40, 60]) Text('$t min', style: tickStyle),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _customerNotificationsRow() {
+    return Row(children: [
+      const QeIconTile(icon: LucideIcons.messageSquare),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Customer Notifications', style: AppTheme.sans(13.5, weight: FontWeight.w700, color: AppTheme.ink)),
+          const SizedBox(height: 2),
+          Text('Notify customers automatically on status changes.',
+              style: AppTheme.sans(12, color: AppTheme.body)),
+        ]),
+      ),
+      const SizedBox(width: 12),
+      QeToggle(value: _smsEnabled, onChanged: _setSmsEnabled, semanticLabel: 'Customer notifications'),
+    ]);
+  }
+
+  /// Channels a cafe can pick now. SMS waits for DLT approval; add 'sms' and 'both' back when it is approved.
+  static const Set<String> _availableChannels = {'whatsapp'};
+
+  Widget _channelBlock() {
+    const options = [
+      ('sms', LucideIcons.smartphone, 'SMS'),
+      ('whatsapp', LucideIcons.messageCircle, 'WhatsApp'),
+      ('both', LucideIcons.send, 'Both'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Send via', style: AppTheme.sans(13.5, weight: FontWeight.w700, color: AppTheme.ink)),
+        const SizedBox(height: 10),
+        Row(children: [
+          for (final (i, (value, icon, title)) in options.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(
+              child: _ChannelTile(
+                icon: icon,
+                title: title,
+                selected: _notificationChannel == value,
+                available: _availableChannels.contains(value),
+                onTap: () => _setChannel(value, title),
+              ),
+            ),
+          ],
+        ]),
+      ]),
+    );
+  }
+}
+
+// ── Pieces ─────────────────────────────────────────────────────────────────────
+
+/// White titled section card (radius 22, hairline border, soft shadow).
+class _SettingsCard extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  const _SettingsCard({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        border: Border.all(color: const Color(0xCCE6D9CA)),
+        boxShadow: const [BoxShadow(offset: Offset(0, 6), blurRadius: 18, spreadRadius: -8, color: Color(0x0F1B1310))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: AppTheme.serif(16, color: AppTheme.ink)),
+        const SizedBox(height: 12),
+        ...children,
+      ]),
+    );
+  }
+}
+
+class _Divider extends StatelessWidget {
+  const _Divider();
+
+  @override
+  Widget build(BuildContext context) => const Divider(height: 1, color: Color(0xA6E6D9CA));
+}
+
+/// Channel option tile: icon and check on top, title below (three fit in one row).
+class _ChannelTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final bool selected;
+  /// False for a channel that is not offered yet: greyed out, not tappable, says "Coming soon".
+  final bool available;
+  final VoidCallback onTap;
+  const _ChannelTile({required this.icon, required this.title, required this.selected, required this.available, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: title,
+      excludeSemantics: true,
+      enabled: available,
+      child: Opacity(
+        opacity: available ? 1 : 0.5,
+        child: QePressable(
+        onTap: available ? onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0x99FBEAD6) : AppTheme.cream,
+            borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+            border: Border.all(color: selected ? AppTheme.brown : AppTheme.border, width: 2),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(icon, size: 16, color: selected ? AppTheme.brown : AppTheme.muted),
+              const Spacer(),
+              if (selected) const Icon(LucideIcons.checkCircle2, size: 16, color: AppTheme.brown),
+            ]),
+            const SizedBox(height: 8),
+            Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.sans(12.5, weight: FontWeight.w700, color: AppTheme.ink)),
+            if (!available)
+              Text('Coming soon', style: AppTheme.sans(10.5, weight: FontWeight.w600, color: AppTheme.muted)),
+          ]),
+        ),
+      ),
       ),
     );
   }
+}
 
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.only(bottom: 8, left: 4),
-    child: Text(
-      title.toUpperCase(),
-      style: AppTheme.serif(11, weight: FontWeight.w700, color: AppTheme.brown, letterSpacing: 1.2),
-    ),
-  );
+/// Slider thumb: 22px copper circle with a 3px white ring and a soft shadow.
+class _RingThumbShape extends SliderComponentShape {
+  const _RingThumbShape();
+
+  static const double _radius = 11;
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size.fromRadius(_radius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    final canvas = context.canvas;
+    // Grows a little and darkens while dragged, as in the design.
+    final t = activationAnimation.value;
+    final r = _radius * (1 + 0.1 * t);
+    canvas.drawCircle(
+      center.translate(0, 2),
+      r,
+      Paint()
+        ..color = const Color(0x401B1310)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawCircle(center, r, Paint()..color = Colors.white);
+    canvas.drawCircle(center, r - 3, Paint()..color = Color.lerp(AppTheme.brown, AppTheme.brownHover, t)!);
+  }
 }

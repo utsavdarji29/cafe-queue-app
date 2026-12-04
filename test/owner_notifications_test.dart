@@ -78,20 +78,18 @@ void main() {
       expect(findDateSection(DateTime(2026, 11, 2), now), NotificationDateSection.earlier);
     });
 
-    test('formats short relative times', () {
-      expect(formatRelativeTime(now.subtract(const Duration(seconds: 20)), now), 'Just now');
-      expect(formatRelativeTime(now.subtract(const Duration(minutes: 5)), now), '5m');
-      expect(formatRelativeTime(now.subtract(const Duration(hours: 3)), now), '3h');
-      expect(formatRelativeTime(DateTime(2026, 11, 25, 22), now), 'Yesterday');
-      expect(formatRelativeTime(DateTime(2026, 11, 2), now), '2 Nov');
-      expect(formatRelativeTime(DateTime(2025, 11, 2), now), '2 Nov 2025');
+    test('formats list times like the design', () {
+      expect(formatListTime(DateTime(2026, 11, 26, 10, 42), now), '10:42 AM');
+      expect(formatListTime(DateTime(2026, 11, 25, 18, 30), now), 'Yesterday, 6:30 PM');
+      expect(formatListTime(DateTime(2026, 11, 2, 9, 5), now), '2 Nov, 9:05 AM');
+      expect(formatListTime(DateTime(2025, 11, 2), now), '2 Nov 2025');
     });
   });
 
   testWidgets('empty inbox shows the empty state', (tester) async {
     await _pumpInbox(tester, []);
     expect(find.text('No notifications yet'), findsOneWidget);
-    expect(find.text('Mark all read'), findsNothing);
+    expect(find.text('Read All'), findsNothing);
   });
 
   testWidgets('groups notifications under date headings', (tester) async {
@@ -105,7 +103,7 @@ void main() {
     expect(find.text('YESTERDAY'), findsOneWidget);
     expect(find.text('EARLIER'), findsOneWidget);
     expect(find.text('Queue setting turned off'), findsOneWidget);
-    expect(find.text('2 UNREAD UPDATES'), findsOneWidget);
+    expect(find.text('Unread (2)'), findsOneWidget);
   });
 
   testWidgets('unread filter hides read notifications', (tester) async {
@@ -114,7 +112,7 @@ void main() {
       _notification(1, 'account_created', const Duration(minutes: 9), read: true),
     ], unread: 1);
 
-    await tester.tap(find.text('Unread'));
+    await tester.tap(find.text('Unread (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Queue setting turned off'), findsOneWidget);
     expect(find.text('Welcome to QueueEasy'), findsNothing);
@@ -154,13 +152,13 @@ void main() {
       _notification(1, 'plan_changed', const Duration(minutes: 9)),
     ], unread: 2);
 
-    await tester.tap(find.text('Mark all read'));
+    await tester.tap(find.text('Read All'));
     await tester.pumpAndSettle();
 
     expect(api.markAllCalls, 1);
     expect(find.byKey(const ValueKey('unread-dot-1')), findsNothing);
     expect(find.byKey(const ValueKey('unread-dot-2')), findsNothing);
-    expect(find.text('Mark all read'), findsNothing);
+    expect(find.text('Read All'), findsNothing);
   });
 
   testWidgets('a failed read restores the unread dot', (tester) async {

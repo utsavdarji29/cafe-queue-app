@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../config/app_theme.dart';
 import '../../../models/owner_notification.dart';
 
-/// Icon, label and colors used to draw one notification category.
+/// Icon, label and colours used to draw one notification category (design tile colours).
 class NotificationCategoryStyle {
   const NotificationCategoryStyle({
     required this.icon,
@@ -22,34 +23,34 @@ class NotificationCategoryStyle {
     OwnerNotificationCategory category,
   ) => switch (category) {
     OwnerNotificationCategory.access => const NotificationCategoryStyle(
-      icon: Icons.shield_outlined,
+      icon: LucideIcons.shieldAlert,
       label: 'Account access',
-      color: Color(0xFFB23A2E),
-      tint: Color(0xFFFBEAE7),
+      color: AppTheme.red,
+      tint: AppTheme.redBg,
     ),
     OwnerNotificationCategory.queue => const NotificationCategoryStyle(
-      icon: Icons.groups_2_outlined,
+      icon: LucideIcons.users,
       label: 'Queue',
-      color: Color(0xFF2E7D4F),
-      tint: Color(0xFFE6F3EB),
+      color: AppTheme.green,
+      tint: AppTheme.greenBg,
     ),
     OwnerNotificationCategory.security => const NotificationCategoryStyle(
-      icon: Icons.key_outlined,
+      icon: LucideIcons.keyRound,
       label: 'Security',
-      color: Color(0xFF3A5A8C),
-      tint: Color(0xFFE8EEF8),
+      color: AppTheme.blue,
+      tint: AppTheme.blueBg,
     ),
     OwnerNotificationCategory.plan => const NotificationCategoryStyle(
-      icon: Icons.workspace_premium_outlined,
+      icon: LucideIcons.crown,
       label: 'Plan',
-      color: Color(0xFFB7791F),
-      tint: Color(0xFFFDF0DF),
+      color: AppTheme.brown,
+      tint: AppTheme.accentSoft,
     ),
     OwnerNotificationCategory.account => const NotificationCategoryStyle(
-      icon: Icons.storefront_outlined,
+      icon: LucideIcons.store,
       label: 'Cafe account',
       color: AppTheme.brown,
-      tint: AppTheme.creamShade,
+      tint: AppTheme.sand,
     ),
   };
 }
@@ -58,7 +59,7 @@ class NotificationCategoryStyle {
 class NotificationCategoryIcon extends StatelessWidget {
   const NotificationCategoryIcon({
     required this.style,
-    this.size = 44,
+    this.size = 40,
     super.key,
   });
 
@@ -71,9 +72,8 @@ class NotificationCategoryIcon extends StatelessWidget {
     height: size,
     decoration: BoxDecoration(
       color: style.tint,
-      borderRadius: BorderRadius.circular(size * 0.32),
-      border: Border.all(color: style.color.withValues(alpha: 0.12)),
+      borderRadius: BorderRadius.circular(size * 0.325),
     ),
-    child: Icon(style.icon, size: size * 0.5, color: style.color),
+    child: Icon(style.icon, size: size * 0.45, color: style.color),
   );
 }

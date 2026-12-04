@@ -1,13 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../config/app_theme.dart';
 import '../../models/owner_notification.dart';
 import '../../providers/owner_notifications_provider.dart';
 import '../../providers/providers.dart';
+import '../widgets/qe_ui.dart';
 import '../widgets/shared.dart';
 import 'widgets/notification_detail_sheet.dart';
 import 'widgets/notification_section.dart';
@@ -117,7 +118,7 @@ class _OwnerNotificationsScreenState
       await ref.read(apiServiceProvider).markAllOwnerNotificationsRead();
       if (!mounted) return;
       ref.invalidate(ownerUnreadCountProvider);
-      AppSnackBar.success(context, 'All caught up. Every update is marked as read.');
+      AppSnackBar.success(context, 'All notifications marked as read');
     } catch (_) {
       if (!mounted) return;
       setState(() => _readAllUpToId = previous);
@@ -189,33 +190,32 @@ class _OwnerNotificationsScreenState
 
     return Scaffold(
       backgroundColor: AppTheme.cream,
+      appBar: QePageHeader(
+        title: 'Notifications',
+        subtitle: 'Stay updated with your cafe activity.',
+        actions: [
+          if (unreadCount > 0) _ReadAllChip(onTap: () => _markAllRead(inbox.items)),
+        ],
+      ),
       body: RefreshIndicator(
         color: AppTheme.brown,
-        edgeOffset: 120,
         onRefresh: _refresh,
-        child: CustomScrollView(
+        child: ListView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            _InboxHeader(
-              unreadCount: unreadCount,
-              onMarkAllRead: unreadCount > 0
-                  ? () => _markAllRead(inbox.items)
-                  : null,
-            ),
-            SliverToBoxAdapter(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 48),
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
               child: _InboxFilter(
                 showUnreadOnly: _showUnreadOnly,
+                totalCount: inbox.items.length,
                 unreadCount: unreadCount,
                 onChanged: (value) => setState(() => _showUnreadOnly = value),
               ),
             ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-              sliver: SliverList.list(
-                children: _buildInboxBody(inbox, visible),
-              ),
-            ),
+            const SizedBox(height: 16),
+            ..._buildInboxBody(inbox, visible),
           ],
         ),
       ),
@@ -230,32 +230,34 @@ class _OwnerNotificationsScreenState
     if (inbox.firstPageLoading) return const [NotificationSkeleton()];
     if (inbox.firstPageFailed) {
       return [
-        _InboxEmptyState(
-          icon: Icons.cloud_off_rounded,
+        QeEmptyCard(
+          icon: LucideIcons.wifiOff,
           title: 'Could not load notifications',
           message: 'Check your connection and try again.',
-          action: OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(minimumSize: const Size(160, 46)),
-            onPressed: () => ref.invalidate(ownerNotificationsProvider(null)),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Try again'),
-          ),
+          actions: [
+            QeButton(
+              label: 'Try again',
+              variant: QeVariant.secondary,
+              size: QeSize.sm,
+              icon: LucideIcons.rotateCw,
+              onPressed: () => ref.invalidate(ownerNotificationsProvider(null)),
+            ),
+          ],
         ),
       ];
     }
     if (visible.isEmpty) {
       return [
         _showUnreadOnly
-            ? const _InboxEmptyState(
-                icon: Icons.done_all_rounded,
-                title: 'You\'re all caught up',
+            ? const QeEmptyCard(
+                icon: LucideIcons.bell,
+                title: 'All caught up',
                 message: 'There are no unread updates right now.',
               )
-            : const _InboxEmptyState(
-                icon: Icons.notifications_none_rounded,
+            : const QeEmptyCard(
+                icon: LucideIcons.bell,
                 title: 'No notifications yet',
-                message:
-                    'Updates from the admin about your cafe will appear here.',
+                message: 'Updates from the admin about your cafe will appear here.',
               ),
       ];
     }
@@ -271,7 +273,6 @@ class _OwnerNotificationsScreenState
       for (final MapEntry(key: section, value: items) in sections.entries)
         NotificationSection(
           title: buildSectionTitle(section),
-          unreadCount: items.where((item) => !_isRead(item)).length,
           children: [
             for (final item in items)
               NotificationTile(
@@ -287,271 +288,54 @@ class _OwnerNotificationsScreenState
       if (inbox.olderPageLoading) const NotificationSkeleton(rowCount: 2),
       if (inbox.olderPageFailed)
         Center(
-          child: TextButton.icon(
+          child: QeButton(
+            label: 'Could not load older updates. Retry',
+            variant: QeVariant.tertiary,
+            size: QeSize.sm,
+            icon: LucideIcons.rotateCw,
             onPressed: () =>
                 ref.invalidate(ownerNotificationsProvider(_cursors.last)),
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Could not load older updates. Retry'),
           ),
         ),
       if (inbox.nextCursor == null &&
           !inbox.olderPageLoading &&
           inbox.items.length > 5)
-        Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Center(
-            child: Text(
-              'You\'ve seen all your updates',
-              style: AppTheme.sans(
-                12,
-                color: AppTheme.brown.withValues(alpha: 0.5),
-              ),
-            ),
+        Center(
+          child: Text(
+            'You\'ve seen all your updates',
+            style: AppTheme.sans(12, weight: FontWeight.w500, color: AppTheme.muted),
           ),
         ),
     ];
   }
 }
 
-/// Brown gradient header that shrinks into a normal app bar on scroll.
-class _InboxHeader extends StatelessWidget {
-  const _InboxHeader({required this.unreadCount, required this.onMarkAllRead});
+/// "Read All" header chip, shown while there are unread updates.
+class _ReadAllChip extends StatelessWidget {
+  const _ReadAllChip({required this.onTap});
 
-  final int unreadCount;
-  final VoidCallback? onMarkAllRead;
-
-  static const double _expandedHeight = 176;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final topInset = MediaQuery.paddingOf(context).top;
-    return SliverAppBar(
-      pinned: true,
-      expandedHeight: _expandedHeight,
-      backgroundColor: AppTheme.brown,
-      surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
-      ),
-      actions: [
-        if (onMarkAllRead != null)
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextButton.icon(
-              onPressed: onMarkAllRead,
-              style: TextButton.styleFrom(
-                foregroundColor: AppTheme.amber,
-                backgroundColor: Colors.white.withValues(alpha: 0.1),
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-              ),
-              icon: const Icon(Icons.done_all_rounded, size: 18),
-              label: const Text('Mark all read'),
-            ),
-          ),
-      ],
-      flexibleSpace: LayoutBuilder(
-        builder: (context, box) {
-          final collapsed = kToolbarHeight + topInset;
-          final expanded = _expandedHeight + topInset;
-          final progress =
-              ((box.maxHeight - collapsed) / (expanded - collapsed)).clamp(
-                0.0,
-                1.0,
-              );
-          return ClipRRect(
-            borderRadius: const BorderRadius.vertical(
-              bottom: Radius.circular(26),
-            ),
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF3A2418),
-                    Color(0xFF985A1C),
-                    Color(0xFF3A2418),
-                  ],
-                ),
-              ),
-              child: Stack(
-                children: [
-                  Positioned(
-                    right: -30,
-                    bottom: -40,
-                    child: Opacity(
-                      opacity: 0.07 * progress,
-                      child: const Icon(
-                        Icons.notifications_rounded,
-                        size: 170,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 20 + 36 * (1 - progress),
-                    right: 20,
-                    bottom: 14 + 8 * progress,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (progress > 0.05)
-                          Opacity(
-                            opacity: progress,
-                            child: Text(
-                              unreadCount > 0
-                                  ? '$unreadCount UNREAD ${unreadCount == 1 ? 'UPDATE' : 'UPDATES'}'
-                                  : 'ALL CAUGHT UP',
-                              style: AppTheme.sans(
-                                11.5,
-                                weight: FontWeight.w700,
-                                color: AppTheme.amber,
-                                letterSpacing: 1.3,
-                              ),
-                            ),
-                          ),
-                        SizedBox(height: 4 * progress),
-                        Text(
-                          'Notifications',
-                          style: AppTheme.serif(
-                            19 + 9 * progress,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Two-option pill switch: All or Unread (with count).
-class _InboxFilter extends StatelessWidget {
-  const _InboxFilter({
-    required this.showUnreadOnly,
-    required this.unreadCount,
-    required this.onChanged,
-  });
-
-  final bool showUnreadOnly;
-  final int unreadCount;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-    child: Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: const Color(0xFFEAD9C4)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildPill('All', selected: !showUnreadOnly, value: false),
-              _buildPill(
-                'Unread',
-                selected: showUnreadOnly,
-                value: true,
-                count: unreadCount,
-              ),
-            ],
-          ),
-        ),
-        const Spacer(),
-        if (unreadCount > 0)
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.swipe_left_rounded,
-                  size: 15,
-                  color: AppTheme.brown.withValues(alpha: 0.45),
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    'Swipe to read',
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.sans(
-                      11.5,
-                      color: AppTheme.brown.withValues(alpha: 0.55),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    ),
-  );
-
-  /// Builds one pill; the selected pill is filled brown.
-  Widget _buildPill(
-    String label, {
-    required bool selected,
-    required bool value,
-    int count = 0,
-  }) => Semantics(
+  Widget build(BuildContext context) => Semantics(
     button: true,
-    selected: selected,
-    child: GestureDetector(
-      onTap: () => onChanged(value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    label: 'Mark all as read',
+    excludeSemantics: true,
+    child: QePressable(
+      onTap: onTap,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.brown : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
+          color: AppTheme.accentSoft,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              label,
-              style: AppTheme.sans(
-                13,
-                weight: FontWeight.w700,
-                color: selected ? Colors.white : AppTheme.brown,
-              ),
-            ),
-            if (count > 0) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: selected
-                      ? AppTheme.amber
-                      : AppTheme.amber.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text(
-                  count > 99 ? '99+' : '$count',
-                  style: AppTheme.sans(
-                    11,
-                    weight: FontWeight.w700,
-                    color: selected
-                        ? AppTheme.brownDark
-                        : const Color(0xFF8A5016),
-                  ),
-                ),
-              ),
-            ],
+            const Icon(LucideIcons.checkCheck, size: 14, color: AppTheme.brown),
+            const SizedBox(width: 4),
+            Text('Read All', style: AppTheme.sans(11.5, weight: FontWeight.w700, color: AppTheme.brown)),
           ],
         ),
       ),
@@ -559,57 +343,65 @@ class _InboxFilter extends StatelessWidget {
   );
 }
 
-/// Centered illustration, title and message for empty and error states.
-class _InboxEmptyState extends StatelessWidget {
-  const _InboxEmptyState({
-    required this.icon,
-    required this.title,
-    required this.message,
-    this.action,
+/// Segmented control: "All (n)" / "Unread (n)".
+class _InboxFilter extends StatelessWidget {
+  const _InboxFilter({
+    required this.showUnreadOnly,
+    required this.totalCount,
+    required this.unreadCount,
+    required this.onChanged,
   });
 
-  final IconData icon;
-  final String title;
-  final String message;
-  final Widget? action;
+  final bool showUnreadOnly;
+  final int totalCount;
+  final int unreadCount;
+  final ValueChanged<bool> onChanged;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-    child: Column(
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: BoxDecoration(
+      color: const Color(0x99E6D9CA),
+      borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 112,
-          height: 112,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const RadialGradient(
-              colors: [Colors.white, AppTheme.creamShade],
-            ),
-            border: Border.all(color: const Color(0xFFEAD9C4)),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.brown.withValues(alpha: 0.10),
-                blurRadius: 30,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
-          child: Icon(icon, size: 48, color: AppTheme.brown),
-        ),
-        const SizedBox(height: 22),
-        Text(title, textAlign: TextAlign.center, style: AppTheme.serif(21)),
-        const SizedBox(height: 8),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: AppTheme.sans(
-            14,
-            color: AppTheme.brownDark.withValues(alpha: 0.62),
-          ).copyWith(height: 1.45),
-        ),
-        if (action != null) ...[const SizedBox(height: 20), action!],
+        _buildSegment('All ($totalCount)', selected: !showUnreadOnly, value: false),
+        const SizedBox(width: 4),
+        _buildSegment('Unread ($unreadCount)', selected: showUnreadOnly, value: true),
       ],
+    ),
+  );
+
+  /// Builds one segment; the selected one is filled copper.
+  Widget _buildSegment(String label, {required bool selected, required bool value}) => Semantics(
+    button: true,
+    selected: selected,
+    child: GestureDetector(
+      onTap: () => onChanged(value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+        height: 34,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.brown : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+          boxShadow: selected
+              ? const [BoxShadow(offset: Offset(0, 1), blurRadius: 2, color: Color(0x0D000000))]
+              : null,
+        ),
+        child: Text(
+          label,
+          style: AppTheme.sans(
+            12.5,
+            weight: FontWeight.w700,
+            color: selected ? Colors.white : AppTheme.body,
+          ),
+        ),
+      ),
     ),
   );
 }

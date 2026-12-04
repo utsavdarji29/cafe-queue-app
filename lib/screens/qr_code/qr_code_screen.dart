@@ -7,15 +7,20 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../config/app_theme.dart';
+import '../../providers/providers.dart';
 import '../../providers/queue_provider.dart';
+import '../widgets/qe_ui.dart';
 import '../widgets/shared.dart';
 import 'widgets/qr_code_skeleton.dart';
 
+/// Self check-in QR tab: a dark page with the queue on/off switch, the branded QR card and the
+/// download / share / copy actions.
 class QrCodeScreen extends ConsumerStatefulWidget {
   const QrCodeScreen({super.key});
 
@@ -24,43 +29,65 @@ class QrCodeScreen extends ConsumerStatefulWidget {
 }
 
 class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
+  /// The branded card is drawn inside this boundary, so Download and Share save exactly what is shown.
   final _cardKey = GlobalKey();
   String? _activeAction; // 'download' | 'share' | null
 
-  // The tapped button turns green for a moment (✓ Saved / ✓ Copied); the message is the app's
-  // usual toast at the bottom, the same as on every other screen.
-  static const Duration _doneDuration = Duration(milliseconds: 2500);
-  String? _doneAction; // 'download' | 'copy'
-  Timer? _doneTimer;
+  /// The queue value shown while a switch is being saved (null when nothing is saving).
+  bool? _queuePending;
+
+  /// "Copied" state of the copy buttons, for 2 s after a copy.
+  bool _copied = false;
+  Timer? _copiedTimer;
 
   @override
   void dispose() {
-    _doneTimer?.cancel();
+    _copiedTimer?.cancel();
     super.dispose();
-  }
-
-  /// Shows [message] as a toast; on success [doneAction] also turns that button green for a moment.
-  void _showFeedback(String message, {String? doneAction, bool isError = false}) {
-    isError ? AppSnackBar.error(context, message) : AppSnackBar.success(context, message);
-    _doneTimer?.cancel();
-    setState(() => _doneAction = doneAction);
-    _doneTimer = Timer(_doneDuration, () {
-      if (mounted) setState(() => _doneAction = null);
-    });
   }
 
   // ── Capture ───────────────────────────────────────────────────────────────
 
   Future<Uint8List?> _captureCard() async {
-    final boundary =
-        _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    final boundary = _cardKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) return null;
     final image = await boundary.toImage(pixelRatio: 3.0);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     return data?.buffer.asUint8List();
   }
 
+  static String _fileSafe(String cafeName) => cafeName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
+
   // ── Actions ───────────────────────────────────────────────────────────────
+
+  /// Turns the queue on or off with the settings API, then reloads the QR data and settings.
+  Future<void> _setQueueEnabled(bool value) async {
+    if (_queuePending != null) return;
+    setState(() => _queuePending = value);
+    try {
+      final saved = await ref.read(apiServiceProvider).updateSettings({'queue_enabled': value});
+      ref
+        ..invalidate(settingsProvider)
+        ..invalidate(qrCodeProvider);
+      try {
+        await ref.read(qrCodeProvider.future);
+      } catch (_) {
+        // The page shows its retry state if the reload fails.
+      }
+      if (!mounted) return;
+      if (saved.queueEnabled != value) {
+        AppSnackBar.error(context, 'This setting was not saved. Please try again.');
+      } else if (value) {
+        AppSnackBar.success(context, 'Queue is now OPEN for guests');
+      } else {
+        AppSnackBar.info(context, 'Queue is now CLOSED');
+      }
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Could not update the queue. Please try again.');
+    } finally {
+      if (mounted) setState(() => _queuePending = null);
+    }
+  }
 
   Future<void> _download(String cafeName) async {
     if (_activeAction != null) return;
@@ -68,32 +95,31 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
     try {
       final bytes = await _captureCard();
       if (bytes == null) throw Exception('Could not capture card');
-      final fileName = '${cafeName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_qr';
-      await Gal.putImageBytes(bytes, name: fileName);
-      if (mounted) _showFeedback('QR code saved to your gallery', doneAction: 'download');
-    } catch (e) {
-      if (mounted) _showFeedback('Could not save the QR code. Check storage permission and try again.', isError: true);
+      await Gal.putImageBytes(bytes, name: '${_fileSafe(cafeName)}_qr');
+      if (mounted) AppSnackBar.success(context, 'Branded QR card saved to your gallery');
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Could not save the QR code. Check storage permission and try again.');
     } finally {
       if (mounted) setState(() => _activeAction = null);
     }
   }
 
-  Future<void> _share(String cafeName) async {
+  Future<void> _share(String cafeName, String qrUrl) async {
     if (_activeAction != null) return;
     setState(() => _activeAction = 'share');
     try {
       final bytes = await _captureCard();
       if (bytes == null) throw Exception('Could not capture card');
       final dir = await getTemporaryDirectory();
-      final path =
-          '${dir.path}/${cafeName.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_')}_qr.png';
+      final path = '${dir.path}/${_fileSafe(cafeName)}_qr.png';
       await File(path).writeAsBytes(bytes);
       await Share.shareXFiles(
         [XFile(path, mimeType: 'image/png')],
-        text: 'Scan to join the queue at $cafeName',
+        subject: 'Join $cafeName Queue',
+        text: 'Scan or tap to join the waiting list at $cafeName via QueueEasy.\n$qrUrl',
       );
-    } catch (e) {
-      if (mounted) _showFeedback('Could not open sharing. Try again.', isError: true);
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Could not open sharing. Try again.');
     } finally {
       if (mounted) setState(() => _activeAction = null);
     }
@@ -101,407 +127,376 @@ class _QrCodeScreenState extends ConsumerState<QrCodeScreen> {
 
   Future<void> _copyLink(String qrUrl) async {
     await Clipboard.setData(ClipboardData(text: qrUrl));
-    if (mounted) _showFeedback('Join link copied. Paste it anywhere to share.', doneAction: 'copy');
+    if (!mounted) return;
+    AppSnackBar.success(context, 'Public queue link copied');
+    _copiedTimer?.cancel();
+    setState(() => _copied = true);
+    _copiedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
   }
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    final qrAsync      = ref.watch(qrCodeProvider);
-    final profileAsync = ref.watch(profileProvider);
+    final qrAsync = ref.watch(qrCodeProvider);
+    final profile = ref.watch(profileProvider).valueOrNull;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('QR Code')),
-      body: qrAsync.when(
-        loading: () => const QrCodeSkeleton(),
-        error: (e, _) => Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.wifi_off_rounded, size: 48, color: Colors.grey),
-            const SizedBox(height: 12),
-            const Text('Could not load QR code',
-                style: TextStyle(color: Colors.grey)),
-            const SizedBox(height: 16),
-            TextButton(
-              onPressed: () => ref.refresh(qrCodeProvider),
-              child: const Text('Retry'),
-            ),
-          ]),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.ink,
+        body: SafeArea(
+          bottom: false,
+          child: qrAsync.when(
+            loading: () => const QrCodeSkeleton(),
+            error: (_, _) => _ErrorView(onRetry: () => ref.invalidate(qrCodeProvider)),
+            data: (data) => _body(data, profile?.name ?? 'Cafe'),
+          ),
         ),
-        data: (data) {
-          final profile  = profileAsync.valueOrNull;
-          final cafeName = profile?.name ?? 'Cafe';
-          final logoUrl  = profile?.logoUrl;
-          return _body(data, cafeName, logoUrl);
-        },
+        bottomNavigationBar: BottomNav(currentIndex: 2),
       ),
-      bottomNavigationBar: BottomNav(currentIndex: 2),
     );
   }
 
-  Widget _body(Map<String, dynamic> data, String cafeName, String? logoUrl) {
-    final qrUrl        = data['qr_url'] as String;
-    final queueEnabled =
-        data['queue_enabled'] == true || data['queue_enabled'] == 1;
+  Widget _body(Map<String, dynamic> data, String cafeName) {
+    final qrUrl = data['qr_url'] as String;
+    final serverEnabled = data['queue_enabled'] == true || data['queue_enabled'] == 1;
+    final queueEnabled = _queuePending ?? serverEnabled;
+    final busy = _activeAction != null;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
-        const Text(
-          'Customer Scan Code',
-          style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.brownDark),
+        Text('Self Check-In QR', style: AppTheme.serif(22, color: Colors.white)),
+        const SizedBox(height: 2),
+        Text('Share at your counter for instant waitlist signup.',
+            style: AppTheme.sans(12, color: Colors.white.withValues(alpha: 0.7))),
+        const SizedBox(height: 16),
+        _AvailabilityBanner(
+          enabled: queueEnabled,
+          onChanged: _queuePending == null ? _setQueueEnabled : null,
         ),
-        const SizedBox(height: 6),
-        const Text(
-          'Display this at your counter — customers scan to join without staff help.',
-          style: TextStyle(color: Colors.grey, fontSize: 13, height: 1.5),
-        ),
-        const SizedBox(height: 28),
-
-        // ── Branded card (also the capture target) ──────────────────────────
-        Center(
+        const SizedBox(height: 16),
+        _CardEntrance(
           child: RepaintBoundary(
             key: _cardKey,
             child: _BrandedQrCard(
               cafeName: cafeName,
-              logoUrl: logoUrl,
               qrUrl: qrUrl,
               queueEnabled: queueEnabled,
+              copied: _copied,
+              onCopy: () => _copyLink(qrUrl),
+              onEnableQueue: _queuePending == null ? () => _setQueueEnabled(true) : null,
             ),
           ),
         ),
-
-        const SizedBox(height: 28),
-
-        // ── Action buttons ──────────────────────────────────────────────────
+        const SizedBox(height: 16),
+        // A closed queue shows a faded QR, so saving or sharing the image waits until it is open.
+        QeButton(
+          label: 'Download QR',
+          variant: QeVariant.caramel,
+          icon: LucideIcons.download,
+          fullWidth: true,
+          loading: _activeAction == 'download',
+          onPressed: queueEnabled && !busy ? () => _download(cafeName) : null,
+        ),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(
-            child: _ActionBtn(
-              icon: Icons.download_rounded,
-              label: 'Download',
-              doneLabel: 'Saved',
-              done: _doneAction == 'download',
-              loading: _activeAction == 'download',
-              onTap: queueEnabled && _activeAction == null ? () => _download(cafeName) : null,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _ActionBtn(
-              icon: Icons.share_rounded,
-              label: 'Share',
+            child: _DarkAction(
+              icon: LucideIcons.share2,
+              label: 'Share QR',
               loading: _activeAction == 'share',
-              onTap: queueEnabled && _activeAction == null ? () => _share(cafeName) : null,
+              onTap: queueEnabled && !busy ? () => _share(cafeName, qrUrl) : null,
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: _ActionBtn(
-              icon: Icons.copy_rounded,
-              label: 'Copy Link',
-              doneLabel: 'Copied',
-              done: _doneAction == 'copy',
-              onTap: queueEnabled && _activeAction == null ? () => _copyLink(qrUrl) : null,
+            child: _DarkAction(
+              icon: _copied ? LucideIcons.checkCircle2 : LucideIcons.copy,
+              iconColor: _copied ? const Color(0xFF4ADE80) : null,
+              label: _copied ? 'Copied' : 'Copy Link',
+              onTap: () => _copyLink(qrUrl),
             ),
           ),
         ]),
-
-        const SizedBox(height: 12),
-
-        // ── Queue disabled notice ───────────────────────────────────────────
-        if (!queueEnabled) ...[
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFDF0DF),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFF2BE7C)),
-            ),
-            child: const Row(children: [
-              Icon(Icons.info_outline, color: Color(0xFF8A5016), size: 18),
-              SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Enable the queue in Settings to activate the QR code.',
-                  style: TextStyle(color: Color(0xFF8A5016), fontSize: 13),
-                ),
-              ),
-            ]),
-          ),
-        ],
       ],
+    );
+  }
+}
+
+// ── Queue availability banner ──────────────────────────────────────────────────
+
+class _AvailabilityBanner extends StatelessWidget {
+  final bool enabled;
+  final ValueChanged<bool>? onChanged;
+  const _AvailabilityBanner({required this.enabled, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppTheme.darkSurface,
+        borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+        border: Border.all(color: const Color(0x38E2954B)),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Queue Availability',
+                style: AppTheme.sans(10.5, weight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.65))),
+            const SizedBox(height: 2),
+            Text(enabled ? 'Queue is currently OPEN' : 'Queue is currently closed',
+                style: AppTheme.sans(13, weight: FontWeight.w800, color: Colors.white)),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        QeToggle(value: enabled, onChanged: onChanged, semanticLabel: 'Queue availability'),
+      ]),
     );
   }
 }
 
 // ── Branded QR card ────────────────────────────────────────────────────────────
 
-class _BrandedQrCard extends StatelessWidget {
-  final String  cafeName;
-  final String? logoUrl;
-  final String  qrUrl;
-  final bool    queueEnabled;
-
-  const _BrandedQrCard({
-    required this.cafeName,
-    required this.logoUrl,
-    required this.qrUrl,
-    required this.queueEnabled,
-  });
+/// Fades and lifts the card in once, when the page first shows it.
+class _CardEntrance extends StatelessWidget {
+  final Widget child;
+  const _CardEntrance({required this.child});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 280,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFEAD9C4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brownDark.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 6),
-          ),
-        ],
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
+      builder: (_, t, c) => Opacity(
+        opacity: t,
+        child: Transform.translate(offset: Offset(0, 12 * (1 - t)), child: c),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // ── Top: cafe name ─────────────────────────────────────────────
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _CafeLogo(logoUrl: logoUrl, name: cafeName),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    cafeName,
-                    style: AppTheme.serif(
-                      18,
-                      color: AppTheme.brownDark,
-                      weight: FontWeight.w700,
-                    ),
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Subtle divider between header and QR
-          Container(
-            height: 1,
-            color: const Color(0xFFF4E7D8),
-          ),
-
-          // ── Middle: QR code ────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppTheme.creamShade,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: queueEnabled
-                  ? QrImageView(
-                      data: qrUrl,
-                      version: QrVersions.auto,
-                      size: 200,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: AppTheme.brownDark,
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: AppTheme.brown,
-                      ),
-                    )
-                  : SizedBox(
-                      width: 200,
-                      height: 200,
-                      child: Center(
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.qr_code_outlined,
-                              size: 64, color: Colors.grey),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Queue disabled',
-                            style: TextStyle(
-                                color: Colors.grey.shade500, fontSize: 13),
-                          ),
-                        ]),
-                      ),
-                    ),
-            ),
-          ),
-
-          // ── Bottom: tagline ────────────────────────────────────────────
-          Container(
-            height: 1,
-            color: const Color(0xFFF4E7D8),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.qr_code_scanner_rounded,
-                    size: 14, color: AppTheme.brown),
-                const SizedBox(width: 6),
-                Text(
-                  'Scan QR code to join the queue',
-                  style: AppTheme.sans(
-                    12,
-                    color: AppTheme.brownDark.withValues(alpha: 0.65),
-                    weight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+      child: child,
     );
   }
 }
 
-// ── Cafe logo (circular) ───────────────────────────────────────────────────────
+class _BrandedQrCard extends StatelessWidget {
+  final String cafeName;
+  final String qrUrl;
+  final bool queueEnabled;
+  final bool copied;
+  final VoidCallback onCopy;
+  final VoidCallback? onEnableQueue;
 
-class _CafeLogo extends StatelessWidget {
-  final String? logoUrl;
-  final String  name;
-
-  const _CafeLogo({required this.logoUrl, required this.name});
+  const _BrandedQrCard({
+    required this.cafeName,
+    required this.qrUrl,
+    required this.queueEnabled,
+    required this.copied,
+    required this.onCopy,
+    required this.onEnableQueue,
+  });
 
   @override
   Widget build(BuildContext context) {
-    const size = 36.0;
-    if (logoUrl != null) {
-      return ClipOval(
-        child: Image.network(
-          logoUrl!,
-          width: size,
-          height: size,
-          fit: BoxFit.cover,
-          errorBuilder: (context, err, st) => _initials(size),
+    // Gradient frame (2.5px) around the white card.
+    return Container(
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xB3E2954B), Color(0x75B85D28), AppTheme.darkSurface],
+          stops: [0, 0.55, 1],
         ),
-      );
-    }
-    return _initials(size);
+        boxShadow: const [BoxShadow(offset: Offset(0, 20), blurRadius: 50, spreadRadius: -12, color: Color(0x8C000000))],
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+        child: Column(children: [
+          _cafePill(),
+          const SizedBox(height: 12),
+          Text('Join Our Queue', textAlign: TextAlign.center, style: AppTheme.serif(23, color: AppTheme.ink)),
+          const SizedBox(height: 2),
+          Text('Scan to join the waiting list.',
+              textAlign: TextAlign.center, style: AppTheme.sans(13, color: AppTheme.body)),
+          const SizedBox(height: 16),
+          _QrFrame(qrUrl: qrUrl, open: queueEnabled, onEnableQueue: onEnableQueue),
+          const SizedBox(height: 16),
+          _footer(),
+        ]),
+      ),
+    );
   }
 
-  Widget _initials(double size) => Container(
-        width: size,
-        height: size,
-        decoration: const BoxDecoration(
-          color: AppTheme.brown,
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : 'C',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
+  Widget _cafePill() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(color: AppTheme.accentSoft, borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(LucideIcons.qrCode, size: 14, color: AppTheme.brown),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(cafeName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.sans(11.5, weight: FontWeight.w800, color: AppTheme.brown)),
           ),
-        ),
+        ]),
+      );
+
+  Widget _footer() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.only(top: 12),
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xB3E6D9CA)))),
+        child: Column(children: [
+          Text(cafeName,
+              textAlign: TextAlign.center,
+              style: AppTheme.sans(13.5, weight: FontWeight.w700, color: AppTheme.ink)),
+          const SizedBox(height: 4),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 225),
+              child: Text(qrUrl,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.sans(11.5, weight: FontWeight.w600, color: AppTheme.muted)),
+            ),
+            const SizedBox(width: 6),
+            Semantics(
+              button: true,
+              label: 'Copy link',
+              child: QePressable(
+                scale: 0.9,
+                onTap: onCopy,
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(color: AppTheme.sand, borderRadius: BorderRadius.circular(8)),
+                  child: Icon(copied ? LucideIcons.check : LucideIcons.copy, size: 14, color: AppTheme.brown),
+                ),
+              ),
+            ),
+          ]),
+        ]),
       );
 }
 
-// ── Action button ──────────────────────────────────────────────────────────────
+/// Ink-on-oat QR with the QueueEasy mark in the centre; faded with an "Enable Queue" overlay when closed.
+class _QrFrame extends StatelessWidget {
+  final String qrUrl;
+  final bool open;
+  final VoidCallback? onEnableQueue;
+  const _QrFrame({required this.qrUrl, required this.open, required this.onEnableQueue});
 
-class _ActionBtn extends StatelessWidget {
-  final IconData    icon;
-  final String      label;
+  @override
+  Widget build(BuildContext context) {
+    final qr = Stack(alignment: Alignment.center, children: [
+      QrImageView(
+        data: qrUrl,
+        version: QrVersions.auto,
+        size: 188,
+        padding: EdgeInsets.zero,
+        backgroundColor: AppTheme.cream,
+        // High error correction keeps the code readable under the centre logo.
+        errorCorrectionLevel: QrErrorCorrectLevel.H,
+        eyeStyle: const QrEyeStyle(eyeShape: QrEyeShape.square, color: AppTheme.ink),
+        dataModuleStyle: const QrDataModuleStyle(dataModuleShape: QrDataModuleShape.square, color: AppTheme.ink),
+      ),
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppTheme.border),
+          boxShadow: const [
+            BoxShadow(offset: Offset(0, 4), blurRadius: 6, spreadRadius: -1, color: Color(0x1A000000)),
+            BoxShadow(offset: Offset(0, 2), blurRadius: 4, spreadRadius: -2, color: Color(0x1A000000)),
+          ],
+        ),
+        child: const QueueEasyMark(size: 34),
+      ),
+    ]);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.cream,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppTheme.border, width: 2),
+      ),
+      child: Stack(alignment: Alignment.center, children: [
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 300),
+          opacity: open ? 1 : 0.2,
+          child: ImageFiltered(
+            enabled: !open,
+            imageFilter: ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+            child: qr,
+          ),
+        ),
+        if (!open)
+          Positioned.fill(
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text('Queue is currently closed.',
+                    textAlign: TextAlign.center,
+                    style: AppTheme.sans(14, weight: FontWeight.w800, color: AppTheme.ink)),
+                const SizedBox(height: 12),
+                QeButton(label: 'Enable Queue', size: QeSize.sm, onPressed: onEnableQueue),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+// ── Dark secondary action ──────────────────────────────────────────────────────
+
+class _DarkAction extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String label;
+  final bool loading;
   final VoidCallback? onTap;
-  final bool        loading;
-  /// True for a moment after the action worked: the button turns green and shows [doneLabel].
-  final bool        done;
-  final String?     doneLabel;
 
-  const _ActionBtn({
-    required this.icon,
-    required this.label,
-    this.onTap,
-    this.loading = false,
-    this.done = false,
-    this.doneLabel,
-  });
+  const _DarkAction({required this.icon, required this.label, required this.onTap, this.iconColor, this.loading = false});
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null && !loading;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: enabled ? onTap : null,
-        borderRadius: BorderRadius.circular(14),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: done ? AppTheme.success.withValues(alpha: 0.08) : Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: done
-                  ? AppTheme.success
-                  : enabled
-                      ? const Color(0xFFEAD9C4)
-                      : const Color(0xFFF4E7D8),
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: enabled || loading ? 1 : 0.5,
+        child: QePressable(
+          onTap: enabled ? onTap : null,
+          child: Container(
+            height: 46,
+            decoration: BoxDecoration(
+              color: AppTheme.darkSurface,
+              borderRadius: BorderRadius.circular(AppTheme.buttonRadius),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
             ),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: AppTheme.brownDark.withValues(alpha: 0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 3),
-                    )
-                  ]
-                : null,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              loading
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: AppTheme.brown,
-                      ),
-                    )
-                  : Icon(
-                      done ? Icons.check_circle_rounded : icon,
-                      size: 22,
-                      color: done
-                          ? AppTheme.success
-                          : enabled ? AppTheme.brown : Colors.grey.shade300,
-                    ),
-              const SizedBox(height: 6),
-              Text(
-                done ? (doneLabel ?? label) : label,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: done ? FontWeight.w800 : FontWeight.w600,
-                  color: done
-                      ? AppTheme.success
-                      : enabled ? AppTheme.brownDark : Colors.grey.shade300,
-                ),
-              ),
-            ],
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (loading)
+                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.amber))
+              else
+                Icon(icon, size: 16, color: iconColor ?? AppTheme.amber),
+              const SizedBox(width: 6),
+              Text(label, style: AppTheme.sans(13.5, weight: FontWeight.w600, color: Colors.white)),
+            ]),
           ),
         ),
       ),
@@ -509,3 +504,42 @@ class _ActionBtn extends StatelessWidget {
   }
 }
 
+// ── Error state ────────────────────────────────────────────────────────────────
+
+class _ErrorView extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _ErrorView({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const QeIconTile(
+            icon: LucideIcons.wifiOff,
+            size: 44,
+            iconSize: 20,
+            radius: 16,
+            bg: AppTheme.darkSurface,
+            fg: AppTheme.amber,
+          ),
+          const SizedBox(height: 12),
+          Text('Could not load QR code', style: AppTheme.sans(15, weight: FontWeight.w700, color: Colors.white)),
+          const SizedBox(height: 4),
+          Text('Check your connection and try again.',
+              textAlign: TextAlign.center,
+              style: AppTheme.sans(12.5, color: Colors.white.withValues(alpha: 0.7))),
+          const SizedBox(height: 16),
+          QeButton(
+            label: 'Retry',
+            variant: QeVariant.caramel,
+            size: QeSize.sm,
+            icon: LucideIcons.rotateCw,
+            onPressed: onRetry,
+          ),
+        ]),
+      ),
+    );
+  }
+}
