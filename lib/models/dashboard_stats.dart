@@ -9,7 +9,8 @@ class DashboardStats {
   final int noShow;
   final int cancelled;
   final int skipped;
-  final int avgWaitMinutes;
+  /// The cafe's minutes per party (its wait estimate), shown as "Avg. Wait".
+  final int averageMinutesPerParty;
   final QueueEntry? nextCustomer;
 
   const DashboardStats({
@@ -20,7 +21,7 @@ class DashboardStats {
     required this.noShow,
     required this.cancelled,
     required this.skipped,
-    required this.avgWaitMinutes,
+    required this.averageMinutesPerParty,
     this.nextCustomer,
   });
 
@@ -32,7 +33,7 @@ class DashboardStats {
         noShow: _readInt(json['no_show']),
         cancelled: _readInt(json['cancelled']),
         skipped: _readInt(json['skipped']),
-        avgWaitMinutes: _readInt(json['avg_wait_minutes']),
+        averageMinutesPerParty: _readInt(json['average_minutes_per_party']),
         nextCustomer: json['next_customer'] is Map<String, dynamic>
             ? QueueEntry.fromJson(json['next_customer'] as Map<String, dynamic>)
             : null,
@@ -47,7 +48,7 @@ class DashboardStats {
 
   int get totalActive => waiting + next + called;
 
-  List<Object?> get _fields => [waiting, next, called, seated, noShow, cancelled, skipped, avgWaitMinutes, nextCustomer];
+  List<Object?> get _fields => [waiting, next, called, seated, noShow, cancelled, skipped, averageMinutesPerParty, nextCustomer];
 
   /// Same numbers as another snapshot, so a background refresh that changed nothing skips the redraw.
   @override

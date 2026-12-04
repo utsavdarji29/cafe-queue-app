@@ -2,17 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../config/app_theme.dart';
 import '../../models/dashboard_stats.dart';
-import 'widgets/dashboard_skeleton.dart';
-import '../../providers/owner_notifications_provider.dart';
 import '../../models/queue_entry.dart';
-import '../widgets/queue_wait_labels.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/owner_notifications_provider.dart';
 import '../../providers/queue_provider.dart';
+import '../queue/today_queue_screen.dart' show QueueFilter, callGuestWithUndo, queueFilterProvider;
 import '../widgets/live_refresh.dart';
+import '../widgets/qe_ui.dart';
 import '../widgets/shared.dart';
+import 'widgets/dashboard_hero.dart';
+import 'widgets/dashboard_skeleton.dart';
+import 'widgets/next_up_card.dart';
+import 'widgets/recent_activity_card.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -23,467 +28,379 @@ class DashboardScreen extends ConsumerStatefulWidget {
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen>
     with WidgetsBindingObserver, RouteAware, LiveRefresh {
-  /// Re-reads the numbers in the background; an error view keeps its own retry.
+  /// True while Call / Seat from the Next Up card is being saved.
+  bool _acting = false;
+  int _minute = DateTime.now().minute;
+
+  /// Re-reads the numbers and today's list (Recent Activity, a called guest for Next Up) in the
+  /// background; the stats error view keeps its own retry. Redraws once a minute so waits keep counting.
   @override
   void liveRefresh() {
     if (ref.read(dashboardProvider).hasValue) {
       ref.read(dashboardProvider.notifier).silentRefresh();
     }
+    ref.read(queueProvider.notifier).silentRefresh();
+    final now = DateTime.now().minute;
+    if (now != _minute) setState(() => _minute = now);
   }
 
-  String get _greeting {
-    final h = DateTime.now().hour;
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
+  /// Opens the Queue tab with [filter] chosen.
+  void _openQueue(QueueFilter filter) {
+    ref.read(queueFilterProvider.notifier).state = filter;
+    context.go('/queue');
+  }
+
+  /// Calls a waiting guest (with Undo) or seats a called one, then refreshes the numbers.
+  Future<void> _act(QueueEntry entry) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    try {
+      if (entry.status == 'called') {
+        await ref.read(queueProvider.notifier).seat(entry.id);
+      } else {
+        await callGuestWithUndo(context, ref, entry);
+      }
+      await ref.read(dashboardProvider.notifier).reload();
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Could not update this guest. Please try again.');
+    } finally {
+      if (mounted) setState(() => _acting = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final dashAsync  = ref.watch(dashboardProvider);
-    final cafeName   = ref.watch(authProvider).valueOrNull?.cafeName ?? 'Dashboard';
+    final dashAsync = ref.watch(dashboardProvider);
+    final cafeName = ref.watch(authProvider).valueOrNull?.cafeName ?? 'QueueEasy';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: AppTheme.cream,
-        body: RefreshIndicator(
-          color: AppTheme.brown,
-          displacement: 90,
-          onRefresh: () {
-            ref.invalidate(ownerUnreadCountProvider);
-            return ref.refresh(dashboardProvider.future);
-          },
-          child: dashAsync.when(
-            // The hero is known before the stats arrive, so only the stats show a skeleton.
-            loading: () => _body(null, cafeName),
-            error: (e, _) => _errorView(e),
-            data: (stats) => _body(stats, cafeName),
-          ),
-        ),
-        bottomNavigationBar: BottomNav(currentIndex: 0),
-      ),
-    );
-  }
-
-  // ── Body ──────────────────────────────────────────────────────────────────
-
-  Widget _body(DashboardStats? stats, String cafeName) {
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              _heroHeader(cafeName),
-              Positioned(top: 8, right: 16, child: SafeArea(child: _notificationBell())),
-            ],
-          ),
-        ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
-          sliver: SliverList(
-            delegate: SliverChildListDelegate(stats == null ? const [DashboardSkeleton()] : [
-              _sectionLabel("Today's Activity"),
-              const SizedBox(height: 12),
-              _statsGrid(stats),
-              const SizedBox(height: 22),
-              if (stats.nextCustomer != null) ...[
-                _sectionLabel('Next Up'),
-                const SizedBox(height: 12),
-                _nextUpCard(stats.nextCustomer!),
-                const SizedBox(height: 22),
-              ],
-              _sectionLabel('Quick Actions'),
-              const SizedBox(height: 12),
-              _quickActions(stats),
-            ]),
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ── Hero header ───────────────────────────────────────────────────────────
-
-  Widget _notificationBell() {
-    final count = ref.watch(ownerUnreadCountProvider).valueOrNull ?? 0;
-    return IconButton(
-      tooltip: count == 0 ? 'Notifications' : 'Notifications ($count unread)',
-      onPressed: () {
-        ref.invalidate(ownerUnreadCountProvider);
-        context.push('/notifications');
-      },
-      style: IconButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: 0.12),
-      ),
-      icon: Badge(
-        isLabelVisible: count > 0,
-        backgroundColor: AppTheme.amber,
-        textColor: AppTheme.brownDark,
-        offset: const Offset(6, -6),
-        label: Text(
-          count > 99 ? '99+' : '$count',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 10.5),
-        ),
-        child: Icon(
-          count > 0 ? Icons.notifications_rounded : Icons.notifications_none_rounded,
-          color: Colors.white,
-        ),
-      ),
-    );
-  }
-
-  Widget _heroHeader(String cafeName) {
-    final dateStr = DateFormat('EEEE, d MMMM').format(DateTime.now());
-
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: AppTheme.headerGradient,
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        bottom: false,
-        // Same header height as the Profile tab, so switching tabs does not jump.
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppTheme.tabHeaderMinHeight),
-          child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 36),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Space so greeting clears the fixed profile button overlay
-              const SizedBox(height: 8),
-              // Greeting in amber
-              Text(
-                _greeting,
-                style: AppTheme.sans(13,
-                    color: AppTheme.amber, weight: FontWeight.w600),
-              ),
-              const SizedBox(height: 4),
-              // Cafe name — right padding keeps it clear of the notification bell
-              Padding(
-                padding: const EdgeInsets.only(right: 56),
-                child: Text(cafeName,
-                    style: AppTheme.serif(26, color: Colors.white),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-              ),
-              const SizedBox(height: 10),
-              // Date + live badge
-              Row(children: [
-                Icon(Icons.calendar_today_outlined,
-                    size: 12, color: Colors.white.withValues(alpha: 0.6)),
-                const SizedBox(width: 5),
-                Text(dateStr,
-                    style: AppTheme.sans(12,
-                        color: Colors.white.withValues(alpha: 0.65))),
-                const SizedBox(width: 10),
-                _liveBadge(),
-              ]),
-            ],
-          ),
-        ),
-        ),
-      ),
-    );
-  }
-
-  Widget _liveBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: const BoxDecoration(
-            color: Color(0xFF4CAF50),
-            shape: BoxShape.circle,
-          ),
-        ),
-        const SizedBox(width: 5),
-        Text('Live',
-            style: AppTheme.sans(10,
-                color: Colors.white.withValues(alpha: 0.8),
-                weight: FontWeight.w600)),
-      ]),
-    );
-  }
-
-  // ── Next Up card ──────────────────────────────────────────────────────────
-
-  Widget _nextUpCard(QueueEntry entry) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2C1B12), Color(0xFF7B5230)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brown.withValues(alpha: 0.4),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // Label + status
-          Row(children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.arrow_circle_up_rounded,
-                    color: Colors.white, size: 13),
-                const SizedBox(width: 5),
-                Text('NEXT UP',
-                    style: AppTheme.sans(11,
-                        color: Colors.white, weight: FontWeight.w700)),
-              ]),
-            ),
-            const Spacer(),
-            StatusChip(status: entry.status, onDark: true),
-          ]),
-          const SizedBox(height: 16),
-          // Customer row
-          Row(children: [
-            // Queue number
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.13),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.22), width: 1.5),
-              ),
-              child: Center(
-                child: Text('#${entry.queueNumber}',
-                    style: AppTheme.mono(15,
-                        weight: FontWeight.w800, color: Colors.white)),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(entry.displayName,
-                        style: AppTheme.serif(17, color: Colors.white),
-                        overflow: TextOverflow.ellipsis),
-                    const SizedBox(height: 5),
-                    Row(children: [
-                      Icon(Icons.people_outline,
-                          size: 13,
-                          color: Colors.white.withValues(alpha: 0.65)),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${entry.partySize} ${entry.partySize == 1 ? "person" : "people"}',
-                        style: AppTheme.sans(12,
-                            color: Colors.white.withValues(alpha: 0.7)),
+        body: Stack(children: [
+          Positioned.fill(
+            child: RefreshIndicator(
+              color: AppTheme.brown,
+              displacement: 90,
+              onRefresh: () {
+                ref.invalidate(ownerUnreadCountProvider);
+                return Future.wait([
+                  ref.refresh(dashboardProvider.future),
+                  ref.read(queueProvider.notifier).refresh(),
+                ]);
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                children: [
+                  DashboardHero(cafeName: cafeName),
+                  // The content overlaps the hero by 16, as in the design.
+                  Transform.translate(
+                    offset: const Offset(0, -16),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
+                      child: dashAsync.when(
+                        // The hero is known before the stats arrive, so only the content shows a skeleton.
+                        loading: () => const DashboardSkeleton(),
+                        error: (e, _) => _errorView(e),
+                        data: _content,
                       ),
-                      if (QueueWaitLabels.buildWaitRange(entry) != null) ...[
-                        Text('  ·  ',
-                            style: AppTheme.sans(12,
-                                color:
-                                    Colors.white.withValues(alpha: 0.4))),
-                        Icon(Icons.schedule_outlined,
-                            size: 12,
-                            color: Colors.white.withValues(alpha: 0.65)),
-                        const SizedBox(width: 3),
-                        Text(QueueWaitLabels.buildWaitRange(entry)!,
-                            style: AppTheme.mono(11,
-                                weight: FontWeight.w600,
-                                color: const Color(0xFFEDB66F))),
-                      ],
-                    ]),
-                  ]),
-            ),
-          ]),
-          const SizedBox(height: 16),
-          // View button
-          GestureDetector(
-            onTap: () => context.push('/queue/${entry.id}'),
-            child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Center(
-                child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('View Customer',
-                          style: AppTheme.sans(14,
-                              color: AppTheme.brown,
-                              weight: FontWeight.w700)),
-                      const SizedBox(width: 6),
-                      const Icon(Icons.arrow_forward_rounded,
-                          size: 16, color: AppTheme.brown),
-                    ]),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
+          Positioned(right: 16, bottom: 14, child: QeAddCustomerFab(onTap: () => context.push('/queue/add'))),
         ]),
+        bottomNavigationBar: const BottomNav(currentIndex: 0),
       ),
     );
   }
 
-  // ── Stats grid ────────────────────────────────────────────────────────────
+  Widget _content(DashboardStats stats) {
+    final queue = ref.watch(queueProvider).valueOrNull;
+    final waiting = stats.waiting + stats.next;
+    // First waiting guest from the server; else the guest called longest ago, ready to be seated.
+    final called = [...?queue?.where((e) => e.status == 'called')]
+      ..sort((a, b) => (a.calledAt ?? a.createdAt).compareTo(b.calledAt ?? b.createdAt));
+    final next = stats.nextCustomer ?? called.firstOrNull;
 
-  Widget _statsGrid(DashboardStats stats) {
-    return Column(children: [
-      Row(children: [
-        Expanded(
-          child: _statCard('Waiting', stats.waiting,
-              Icons.hourglass_empty_rounded,
-              const Color(0xFFFF8C42), const Color(0xFFFFF3E8)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _statCard('Next', stats.next,
-              Icons.notifications_active_outlined,
-              const Color(0xFFFFAB00), const Color(0xFFFDF0DF)),
-        ),
-      ]),
-      const SizedBox(height: 10),
-      Row(children: [
-        Expanded(
-          child: _statCard('Called', stats.called,
-              Icons.campaign_outlined,
-              AppTheme.success, const Color(0xFFE3F1E7)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: _statCard('Seated', stats.seated,
-              Icons.chair_outlined,
-              const Color(0xFF1565C0), const Color(0xFFE8F0FE)),
-        ),
-      ]),
-    ]);
-  }
-
-  Widget _statCard(String label, int value, IconData icon, Color color,
-      Color bgColor) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFEAD9C4)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.brownDark.withValues(alpha: 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _KpiBlock(stats: stats, onOpen: _openQueue),
+      const SizedBox(height: 20),
+      QeSectionTitle(
+        'Next Up',
+        trailing: Text('$waiting waiting', style: AppTheme.sans(12, weight: FontWeight.w600, color: AppTheme.muted)),
       ),
-      child: Row(children: [
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Icon(icon, color: color, size: 22),
+      if (next == null)
+        const NextUpEmptyCard()
+      else
+        NextUpCard(
+          entry: next,
+          busy: _acting,
+          onAction: () => _act(next),
+          onDetails: () => context.push('/queue/${next.id}'),
         ),
-        const SizedBox(width: 12),
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('$value',
-              style: AppTheme.mono(26, weight: FontWeight.w800, color: color)),
-          Text(label,
-              style: AppTheme.sans(11,
-                  color: AppTheme.brownDark.withValues(alpha: 0.5),
-                  weight: FontWeight.w500)),
-        ]),
-      ]),
-    );
-  }
-
-  // ── Helpers ───────────────────────────────────────────────────────────────
-
-  Widget _sectionLabel(String text) {
-    return Text(text,
-        style: AppTheme.serif(15,
-            color: AppTheme.brownDark, weight: FontWeight.w700));
-  }
-
-  Widget _quickActions(DashboardStats stats) {
-    return Row(children: [
-      Expanded(
-        child: ElevatedButton.icon(
-          onPressed: () => context.push('/queue/add'),
-          icon: const Icon(Icons.person_add_outlined, size: 18),
-          label: const Text('Add Customer'),
-        ),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: ElevatedButton.icon(
-          onPressed: () => context.push('/queue'),
-          icon: const Icon(Icons.list_alt_outlined, size: 18),
-          label: Text('Queue (${stats.totalActive})'),
-        ),
-      ),
+      const SizedBox(height: 20),
+      const QeSectionTitle('Quick Actions'),
+      _QuickActions(waiting: waiting, onViewQueue: () => _openQueue(QueueFilter.all)),
+      if (queue != null) ...[
+        const SizedBox(height: 20),
+        RecentActivityCard(entries: queue, onViewAll: () => _openQueue(QueueFilter.all)),
+      ],
     ]);
   }
 
   Widget _errorView(Object e) {
-    final String raw = e.toString();
-    final bool isNetwork = raw.contains('connection') ||
-        raw.contains('SocketException') ||
-        raw.contains('connect');
+    final raw = e.toString();
+    final isNetwork = raw.contains('connection') || raw.contains('SocketException') || raw.contains('connect');
 
     scheduleRetry(() => ref.invalidate(dashboardProvider));
 
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(
-            isNetwork
-                ? Icons.wifi_off_rounded
-                : Icons.error_outline_rounded,
-            size: 48,
-            color: Colors.grey),
-        const SizedBox(height: 12),
-        Text(
-          isNetwork
-              ? 'Could not reach the server.\nMake sure you are on the same WiFi network.'
-              : 'Something went wrong.\nRetrying automatically...',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.grey),
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Text(raw,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade400, fontSize: 10)),
-        ),
-        const SizedBox(height: 16),
-        TextButton(
+    return QeEmptyCard(
+      icon: isNetwork ? LucideIcons.wifiOff : LucideIcons.triangleAlert,
+      title: isNetwork ? 'Could not reach the server' : 'Something went wrong',
+      message: isNetwork
+          ? 'Make sure you are on the same WiFi network. Retrying automatically...'
+          : 'Retrying automatically...',
+      actions: [
+        QeButton(
+          label: 'Retry Now',
+          variant: QeVariant.secondary,
+          size: QeSize.sm,
+          icon: LucideIcons.rotateCcw,
           onPressed: () {
             cancelRetry();
             ref.invalidate(dashboardProvider);
           },
-          child: const Text('Retry Now'),
+        ),
+      ],
+    );
+  }
+}
+
+// ── KPI block ────────────────────────────────────────────────────────────────
+
+/// Copper "Currently Waiting" card with Avg. Wait, then the Called and Seated cards.
+/// Each opens the Queue tab filtered to that status.
+class _KpiBlock extends StatelessWidget {
+  const _KpiBlock({required this.stats, required this.onOpen});
+
+  final DashboardStats stats;
+  final ValueChanged<QueueFilter> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(children: [
+      Semantics(
+        button: true,
+        label: 'Currently waiting: ${stats.waiting + stats.next}',
+        child: QePressable(
+          scale: 0.98,
+          onTap: () => onOpen(QueueFilter.waiting),
+          child: Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: AppTheme.brown,
+              borderRadius: BorderRadius.circular(AppTheme.cardRadius),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+              boxShadow: const [BoxShadow(offset: Offset(0, 12), blurRadius: 28, spreadRadius: -10, color: Color(0x5C1B1310))],
+            ),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    const Icon(LucideIcons.clock, size: 14, color: AppTheme.amber),
+                    const SizedBox(width: 6),
+                    Text('CURRENTLY WAITING',
+                        style: AppTheme.sans(11,
+                            weight: FontWeight.w700, color: Colors.white.withValues(alpha: 0.8), letterSpacing: 0.55)),
+                  ]),
+                  const SizedBox(height: 6),
+                  Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                    QeAnimatedNumber(
+                      value: stats.waiting + stats.next,
+                      style: AppTheme.mono(34, weight: FontWeight.w800, color: Colors.white).copyWith(height: 1),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Text('guests in line',
+                          style: AppTheme.sans(12, weight: FontWeight.w500, color: Colors.white.withValues(alpha: 0.85))),
+                    ),
+                  ]),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(color: AppTheme.darkSurface, borderRadius: BorderRadius.circular(16)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  Text('Avg. Wait',
+                      style: AppTheme.sans(10, weight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.7))),
+                  QeAnimatedNumber(
+                    value: stats.averageMinutesPerParty,
+                    suffix: 'm',
+                    style: AppTheme.mono(18, weight: FontWeight.w800, color: AppTheme.amber),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(
+          child: _SmallKpi(
+            label: 'Called',
+            value: stats.called,
+            icon: LucideIcons.phoneCall,
+            bg: AppTheme.blueBg,
+            fg: AppTheme.blue,
+            onTap: () => onOpen(QueueFilter.called),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _SmallKpi(
+            label: 'Seated',
+            value: stats.seated,
+            icon: LucideIcons.armchair,
+            bg: AppTheme.greenBg,
+            fg: AppTheme.green,
+            onTap: () => onOpen(QueueFilter.seated),
+          ),
         ),
       ]),
+    ]);
+  }
+}
+
+class _SmallKpi extends StatelessWidget {
+  const _SmallKpi({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.bg,
+    required this.fg,
+    required this.onTap,
+  });
+
+  final String label;
+  final int value;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '$label: $value',
+      excludeSemantics: true,
+      child: QePressable(
+        scale: 0.97,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: AppTheme.card(shadow: const [
+            BoxShadow(offset: Offset(0, 6), blurRadius: 18, spreadRadius: -8, color: Color(0x141B1310)),
+          ]),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                QeAnimatedNumber(
+                  value: value,
+                  style: AppTheme.mono(26, weight: FontWeight.w800, color: AppTheme.ink).copyWith(height: 1),
+                ),
+                const SizedBox(height: 4),
+                Text(label, style: AppTheme.sans(12.5, weight: FontWeight.w700, color: AppTheme.ink)),
+              ]),
+            ),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+              child: Icon(icon, size: 18, color: fg),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Quick actions ────────────────────────────────────────────────────────────
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({required this.waiting, required this.onViewQueue});
+
+  final int waiting;
+  final VoidCallback onViewQueue;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = [
+      _QuickTile('Add Customer', 'Walk-in guest', LucideIcons.userPlus, AppTheme.accentSoft, AppTheme.brown,
+          () => context.push('/queue/add')),
+      _QuickTile('View Queue', '$waiting waiting', LucideIcons.clipboardList, AppTheme.blueBg, AppTheme.blue, onViewQueue),
+      _QuickTile('View History', 'Past records', LucideIcons.history, AppTheme.greenBg, AppTheme.green,
+          () => context.push('/queue/history')),
+      _QuickTile('Share QR Code', 'Self check-in', LucideIcons.qrCode, AppTheme.sand, AppTheme.ink,
+          () => context.go('/qr-code')),
+    ];
+    return Column(children: [
+      for (var row = 0; row < 2; row++) ...[
+        if (row > 0) const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: tiles[row * 2]),
+          const SizedBox(width: 10),
+          Expanded(child: tiles[row * 2 + 1]),
+        ]),
+      ],
+    ]);
+  }
+}
+
+class _QuickTile extends StatelessWidget {
+  const _QuickTile(this.label, this.sub, this.icon, this.bg, this.fg, this.onTap);
+
+  final String label;
+  final String sub;
+  final IconData icon;
+  final Color bg;
+  final Color fg;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: QePressable(
+        scale: 0.97,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: AppTheme.card(),
+          child: Row(children: [
+            QeIconTile(icon: icon, bg: bg, fg: fg, size: 40, iconSize: 19),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.sans(13.5, weight: FontWeight.w700, color: AppTheme.ink)),
+                Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTheme.sans(11, color: AppTheme.muted)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
     );
   }
 }
