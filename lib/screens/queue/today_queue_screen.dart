@@ -14,8 +14,10 @@ import '../widgets/shared.dart';
 import '../widgets/undo_snack_bar.dart';
 import 'widgets/queue_list_skeleton.dart';
 
-/// Filter pills of the queue list. Waiting includes "next"; Cancelled includes no-show and skipped.
+/// Filter pills of the queue list. Active (the default) is everyone still in the queue: waiting, next and
+/// called. Waiting includes "next"; Cancelled includes no-show and skipped.
 enum QueueFilter {
+  active('Active'),
   all('All'),
   waiting('Waiting'),
   called('Called'),
@@ -26,6 +28,7 @@ enum QueueFilter {
   final String label;
 
   bool matches(String status) => switch (this) {
+        QueueFilter.active => status == 'waiting' || status == 'next' || status == 'called',
         QueueFilter.all => true,
         QueueFilter.waiting => status == 'waiting' || status == 'next',
         QueueFilter.called => status == 'called',
@@ -35,7 +38,7 @@ enum QueueFilter {
 }
 
 /// The queue list's filter. Kept while switching tabs; the Dashboard cards set it before opening the list.
-final queueFilterProvider = StateProvider<QueueFilter>((ref) => QueueFilter.all);
+final queueFilterProvider = StateProvider<QueueFilter>((ref) => QueueFilter.active);
 
 /// Calls [entry] (no confirm) and offers Undo for the server's undo window. Shared with the Dashboard.
 /// Notifiers are read first: the calling card may be gone by the time Undo is tapped.

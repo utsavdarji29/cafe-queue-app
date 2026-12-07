@@ -144,7 +144,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen>
         ),
       const SizedBox(height: 20),
       const QeSectionTitle('Quick Actions'),
-      _QuickActions(waiting: waiting, onViewQueue: () => _openQueue(QueueFilter.all)),
+      _QuickActions(waiting: waiting, onViewQueue: () => _openQueue(QueueFilter.active)),
       if (queue != null) ...[
         const SizedBox(height: 20),
         RecentActivityCard(entries: queue, onViewAll: () => _openQueue(QueueFilter.all)),
