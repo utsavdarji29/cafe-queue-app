@@ -7,9 +7,9 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:566018937727:android:609c994e7bf092fc27c04a",
+        "mobilesdk_app_id": "1:566018937727:android:60da13604477720927c04a",
         "android_client_info": {
-          "package_name": "in.queueeasy.app"
+          "package_name": "in.queueeasy.android"
         }
       },
       "oauth_client": [],

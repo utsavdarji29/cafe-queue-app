@@ -36,7 +36,7 @@ android {
 
     defaultConfig {
         // Final Play Store ID: it can never change after the first release.
-        applicationId = "in.queueeasy.app"
+        applicationId = "in.queueeasy.android"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
