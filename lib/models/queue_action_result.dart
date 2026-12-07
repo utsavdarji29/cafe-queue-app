@@ -6,7 +6,7 @@ import 'queue_entry.dart';
 /// closes sends no message at all.
 class QueueActionResult {
   /// Used when an older server does not say how long the undo window is.
-  static const Duration defaultUndoWindow = Duration(seconds: 10);
+  static const Duration defaultUndoWindow = Duration(seconds: 8);
 
   final QueueEntry entry;
 

@@ -16,7 +16,7 @@ class UndoSnackBar {
   UndoSnackBar._();
 
   /// How long the toast stays when the server does not say (older servers).
-  static const Duration defaultVisibleFor = Duration(seconds: 10);
+  static const Duration defaultVisibleFor = Duration(seconds: 8);
 
   /// Shows [message] with an Undo pill that runs [onUndo].
   ///

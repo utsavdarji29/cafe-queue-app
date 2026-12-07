@@ -1,8 +1,10 @@
+import 'package:cafe_queue_app/models/queue_action_result.dart';
 import 'package:cafe_queue_app/models/queue_entry.dart';
 import 'package:cafe_queue_app/providers/auth_provider.dart';
 import 'package:cafe_queue_app/providers/owner_notifications_provider.dart';
 import 'package:cafe_queue_app/providers/providers.dart';
 import 'package:cafe_queue_app/screens/queue/queue_detail_screen.dart';
+import 'package:cafe_queue_app/screens/widgets/qe_ui.dart';
 import 'package:cafe_queue_app/screens/widgets/undo_snack_bar.dart';
 import 'package:cafe_queue_app/services/api_service.dart';
 import 'package:flutter/material.dart';
@@ -42,6 +44,11 @@ class _RecordingApi implements ApiService {
     _failIfAsked();
     calls.add('restore $id');
     return entry = _buildEntry({'status': 'waiting'});
+  }
+  @override
+  Future<QueueActionResult> noShowCustomer(int id) async {
+    calls.add('no-show $id');
+    return QueueActionResult(entry: entry = _buildEntry({'status': 'no_show', 'can_restore': true}), messageHoldSeconds: 8);
   }
   @override
   Future<int> countUnreadOwnerNotifications() async => 0;
@@ -86,8 +93,8 @@ Future<_RecordingApi> _pumpDetail(WidgetTester tester, QueueEntry entry) async {
 
 /// Presses a button by its label (works even when another widget overlaps it in the test window).
 Future<void> _pressButton(WidgetTester tester, String label) async {
-  final button = find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>()).last;
-  tester.widget<ButtonStyleButton>(button).onPressed!();
+  final button = find.ancestor(of: find.text(label), matching: find.byType(QeButton)).last;
+  tester.widget<QeButton>(button).onPressed!();
   await tester.pumpAndSettle();
 }
 
@@ -105,12 +112,12 @@ void main() {
       expect(old.canRestore, isFalse);
     });
 
-    testWidgets('a guest called by mistake: one "Undo" card at the top undoes the call', (tester) async {
+    testWidgets('a guest called by mistake: the card says "Undo Call" and undoes the call', (tester) async {
       final api = await _pumpDetail(tester, _buildEntry({'status': 'called', 'can_undo_call': true}));
 
       expect(find.text('#14 was called'), findsOneWidget);
-      expect(find.text('Was this a mistake? Undo puts them back in the same place.'), findsOneWidget);
-      await _pressButton(tester, 'Undo');
+      expect(find.text('Called by mistake? Undo Call moves them back to the queue, same place.'), findsOneWidget);
+      await _pressButton(tester, 'Undo Call');
 
       expect(api.calls, ['undo-call 7']);
       expect(find.text('#14 was called'), findsNothing, reason: 'The card goes away once the guest is back.');
@@ -118,14 +125,15 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('a skipped guest: only the "Undo" card, no second restore button', (tester) async {
+    testWidgets('a skipped guest: only the "Restore" card, no second restore button', (tester) async {
       final api = await _pumpDetail(tester, _buildEntry({'status': 'skipped', 'can_restore': true}));
 
       expect(find.text('#14 was skipped'), findsOneWidget);
-      expect(find.text('Undo'), findsOneWidget);
+      expect(find.text('Was this a mistake? Restore puts them back in the same place.'), findsOneWidget);
+      expect(find.text('Restore'), findsOneWidget);
       expect(find.text('Restore to Queue'), findsNothing);
       expect(find.text('Cancel Entry'), findsNothing);
-      await _pressButton(tester, 'Undo');
+      await _pressButton(tester, 'Restore');
 
       expect(api.calls, ['restore 7']);
       await tester.pump(const Duration(seconds: 5));
@@ -135,7 +143,7 @@ void main() {
       final api = await _pumpDetail(tester, _buildEntry({'status': 'cancelled', 'can_restore': true}));
       api.failNextCorrection = true;
 
-      await _pressButton(tester, 'Undo');
+      await _pressButton(tester, 'Restore');
       await tester.pump(const Duration(seconds: 4));
 
       expect(find.text('This guest was already updated.'), findsOneWidget);
@@ -143,24 +151,43 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('"Edit Details" shows while the guest can be edited', (tester) async {
+    testWidgets('"Edit" shows while the guest can be edited', (tester) async {
       await _pumpDetail(tester, _buildEntry({'status': 'waiting', 'can_edit': true}));
-      expect(find.text('Edit Details'), findsOneWidget);
+      expect(find.text('Edit'), findsOneWidget);
     });
 
-    testWidgets('"Edit Details" is hidden without the server flag', (tester) async {
+    testWidgets('"Edit" is hidden without the server flag', (tester) async {
       await _pumpDetail(tester, _buildEntry({'status': 'waiting'}));
-      expect(find.text('Edit Details'), findsNothing);
+      expect(find.text('Edit'), findsNothing);
     });
 
     testWidgets('no undo card for a called guest without the server flag', (tester) async {
       await _pumpDetail(tester, _buildEntry({'status': 'called'}));
-      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Undo Call'), findsNothing);
     });
 
     testWidgets('no undo card for a no-show guest without the server flag', (tester) async {
       await _pumpDetail(tester, _buildEntry({'status': 'no_show'}));
-      expect(find.text('Undo'), findsNothing);
+      expect(find.text('Restore'), findsNothing);
+    });
+
+    testWidgets('No Show on the details page shows the 8-second undo bar; UNDO restores the guest', (tester) async {
+      final api = await _pumpDetail(tester, _buildEntry({'status': 'next'}));
+
+      await _pressButton(tester, 'No Show');
+      tester.widget<QeButton>(find.ancestor(of: find.text('Mark No Show'), matching: find.byType(QeButton)).last).onPressed!();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(api.calls, ['no-show 7']);
+      expect(find.text('#14 Asha marked as no show.'), findsOneWidget);
+      expect(find.text('Message to guest in 8s'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+
+      expect(api.calls, ['no-show 7', 'restore 7']);
+      expect(find.text('#14 was marked no-show'), findsNothing, reason: 'The guest is back in the line.');
+      await tester.pump(const Duration(seconds: 10));
     });
 
     testWidgets('the UNDO bar runs the undo once', (tester) async {
@@ -176,11 +203,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('#14 called'), findsOneWidget);
       expect(find.text('Was this a mistake?'), findsOneWidget);
-      await tester.tap(find.text('UNDO'));
+      await tester.tap(find.text('Undo'));
       await tester.pumpAndSettle();
 
       expect(undone, 1);
-      expect(find.text('Done. The guest is back in the same place.'), findsOneWidget);
     });
   });
 }

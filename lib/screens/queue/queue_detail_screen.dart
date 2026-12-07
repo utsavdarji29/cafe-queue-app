@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/app_theme.dart';
 import '../../config/indian_mobile.dart';
+import '../../models/queue_action_result.dart';
 import '../../models/queue_entry.dart';
 import '../widgets/qe_ui.dart';
 import '../widgets/queue_wait_labels.dart';
@@ -13,6 +14,7 @@ import 'widgets/edit_customer_sheet.dart';
 import '../../providers/queue_provider.dart';
 import '../../providers/providers.dart';
 import '../widgets/shared.dart';
+import '../widgets/undo_snack_bar.dart';
 import 'widgets/queue_detail_skeleton.dart';
 
 class QueueDetailScreen extends ConsumerStatefulWidget {
@@ -49,12 +51,39 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
     }
   }
 
+  /// Runs Call, Cancel or No-show and shows the same undo bar as the queue list: an undo within
+  /// the server's window takes the action back before the guest hears anything.
+  Future<void> _doUndoableAction({
+    required Future<QueueActionResult> Function() action,
+    required Future<QueueEntry> Function() undo,
+    required String doneMessage,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    QueueActionResult? result;
+    await _doAction(() async => (result = await action()).entry);
+    final done = result;
+    if (done == null) return;
+    UndoSnackBar.show(
+      messenger,
+      message: doneMessage,
+      onUndo: () async {
+        final entry = await undo();
+        if (!mounted) return;
+        setState(() {
+          _entryFuture = Future.value(entry);
+        });
+      },
+      visibleFor: done.undoWindow,
+      messageHoldSeconds: done.messageHoldSeconds,
+    );
+  }
+
   /// Asks first with the design's confirm dialog, then runs [action].
   Future<void> _confirmThen({
     required String title,
     required String message,
     required String confirmLabel,
-    required Future<QueueEntry> Function() action,
+    required Future<void> Function() action,
     bool destructive = false,
   }) async {
     final ok = await qeConfirm(
@@ -64,7 +93,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
       confirmLabel: confirmLabel,
       destructive: destructive,
     );
-    if (ok && mounted) await _doAction(action);
+    if (ok && mounted) await action();
   }
 
   void _retry() {
@@ -235,14 +264,16 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
             Text(_mistakeTitle(entry), style: AppTheme.sans(14, weight: FontWeight.w700, color: AppTheme.ink)),
             const SizedBox(height: 2),
             Text(
-              'Was this a mistake? Undo puts them back in the same place.',
+              entry.canUndoCall
+                  ? 'Called by mistake? Undo Call moves them back to the queue, same place.'
+                  : 'Was this a mistake? Restore puts them back in the same place.',
               style: AppTheme.sans(12, color: AppTheme.body),
             ),
           ]),
         ),
         const SizedBox(width: 10),
         QeButton(
-          label: 'Undo',
+          label: entry.canUndoCall ? 'Undo Call' : 'Restore',
           size: QeSize.sm,
           icon: LucideIcons.undo2,
           onPressed: () => _undoMistake(
@@ -315,7 +346,11 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
           title: 'Mark Guest as No Show?',
           message: '${entry.displayName} ($token) will be recorded as a no show.',
           confirmLabel: 'Mark No Show',
-          action: () async => (await notifier.noShow(entry.id)).entry,
+          action: () => _doUndoableAction(
+            action: () => notifier.noShow(entry.id),
+            undo: () => notifier.restore(entry.id),
+            doneMessage: '$token ${entry.displayName} marked as no show.',
+          ),
         ),
       ),
       QeButton(
@@ -330,7 +365,11 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
           message: "Are you sure you want to cancel ${entry.displayName}'s queue spot ($token)?",
           confirmLabel: 'Cancel Queue',
           destructive: true,
-          action: () async => (await notifier.cancel(entry.id)).entry,
+          action: () => _doUndoableAction(
+            action: () => notifier.cancel(entry.id),
+            undo: () => notifier.restore(entry.id),
+            doneMessage: '$token ${entry.displayName} cancelled.',
+          ),
         ),
       ),
     ];
@@ -345,7 +384,13 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
           label: 'Call Customer',
           icon: LucideIcons.phoneCall,
           fullWidth: true,
-          onPressed: inLine ? () => _doAction(() async => (await notifier.call(entry.id)).entry) : null,
+          onPressed: inLine
+              ? () => _doUndoableAction(
+                    action: () => notifier.call(entry.id),
+                    undo: () => notifier.undoCall(entry.id),
+                    doneMessage: '$token ${entry.displayName} marked as called.',
+                  )
+              : null,
         ),
         const SizedBox(height: 10),
         QeButton(
@@ -376,7 +421,7 @@ class _QueueDetailScreenState extends ConsumerState<QueueDetailScreen> {
               title: 'Skip This Guest?',
               message: '${entry.displayName} ($token) will be skipped. You can restore them later today.',
               confirmLabel: 'Skip',
-              action: () => notifier.skip(entry.id),
+              action: () => _doAction(() => notifier.skip(entry.id)),
             ),
           ),
         ],
