@@ -22,9 +22,12 @@ String readAuthErrorMessage(Object error, String fallback) {
 }
 
 /// Seconds the server asks to wait before another code (429 answer), or null.
+/// Null as well for a "limited" 429 (too many attempts from this phone or number): no code was
+/// sent then, so callers show the error instead of opening the code step.
 int? readRetryAfterSeconds(Object error) {
   if (error is! DioException || error.response?.statusCode != 429) return null;
   final data = error.response?.data;
+  if (data is Map && data['limited'] == true) return null;
   final seconds = data is Map ? data['retry_after_seconds'] : null;
   return seconds is int ? seconds : 60;
 }
