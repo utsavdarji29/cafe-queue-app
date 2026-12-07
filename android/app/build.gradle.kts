@@ -1,11 +1,13 @@
 plugins {
     id("com.android.application")
+    // Reads android/app/google-services.json (Firebase project queueeasy-d210c) for push notifications.
+    id("com.google.gms.google-services")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
 android {
-    namespace = "com.cafequeue.cafe_queue_app"
+    namespace = "in.queueeasy.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -15,8 +17,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.cafequeue.cafe_queue_app"
+        // Final Play Store ID: it can never change after the first release.
+        applicationId = "in.queueeasy.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

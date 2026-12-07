@@ -1,4 +1,4 @@
-package com.cafequeue.cafe_queue_app
+package `in`.queueeasy.app
 
 import io.flutter.embedding.android.FlutterActivity
 
